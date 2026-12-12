@@ -1,0 +1,68 @@
+//! `runway-site`: the site's backend. It connects to Postgres, applies the
+//! migrations, and serves the JSON API under `/api` until SIGTERM. The binary
+//! reads its settings and sets up the logs before it calls [`run`].
+
+use std::time::Duration;
+
+use anyhow::{Context, Result};
+use sqlx::postgres::PgPoolOptions;
+use tokio::net::TcpListener;
+
+mod app;
+mod error;
+mod openapi;
+mod settings;
+mod shutdown;
+
+pub use app::router;
+pub use settings::Settings;
+
+/// How long the backend waits for Postgres before it exits.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Runs the service until SIGTERM.
+///
+/// # Errors
+/// Returns an error, with the setting named where one applies, when Postgres
+/// cannot be reached, the migrations fail, or the listener cannot be bound.
+pub async fn run(settings: Settings) -> Result<()> {
+    let mut shutdown = shutdown::install().context("installing the signal handler")?;
+
+    tracing::info!(step = "connect", "connecting to Postgres");
+    let pool = tokio::time::timeout(
+        CONNECT_TIMEOUT,
+        PgPoolOptions::new()
+            .max_connections(5)
+            .connect(&settings.database_url),
+    )
+    .await
+    .context("connecting to RUNWAY_SITE_DATABASE_URL took too long")?
+    .context("connecting to RUNWAY_SITE_DATABASE_URL")?;
+
+    tracing::info!(step = "migrate", "applying the embedded migrations");
+    sqlx::migrate!()
+        .run(&pool)
+        .await
+        .context("applying the migrations")?;
+
+    let listener = TcpListener::bind(settings.listen)
+        .await
+        .with_context(|| format!("binding RUNWAY_SITE_LISTEN {}", settings.listen))?;
+    let address = listener
+        .local_addr()
+        .context("reading the address RUNWAY_SITE_LISTEN bound")?;
+    tracing::info!(
+        step = "ready",
+        listen = %address,
+        public_url = settings.public_url,
+        "runway-site is serving"
+    );
+
+    axum::serve(listener, router())
+        .with_graceful_shutdown(async move { shutdown.wait().await })
+        .await
+        .context("serving the API")?;
+
+    tracing::info!(step = "stopped", "runway-site stopped");
+    Ok(())
+}
