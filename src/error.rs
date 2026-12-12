@@ -44,7 +44,11 @@ pub fn fail(status: StatusCode, code: &str, message: &str) -> Response {
 
 /// A refused request that tells the User how to do better.
 pub fn refuse(code: &str, message: &str, guidance: &str) -> Response {
-    (StatusCode::UNPROCESSABLE_ENTITY, Json(body(code, message, Some(guidance)))).into_response()
+    (
+        StatusCode::UNPROCESSABLE_ENTITY,
+        Json(body(code, message, Some(guidance))),
+    )
+        .into_response()
 }
 
 /// A failure the caller cannot fix.

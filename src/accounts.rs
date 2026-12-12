@@ -30,8 +30,7 @@ pub const PASSWORD_MIN: usize = 15;
 pub const PASSWORD_MAX: usize = 1024;
 
 /// What NIST SP 800-63B-4 asks the site to tell a User choosing a password.
-pub const PASSWORD_GUIDANCE: &str =
-    "Choose a long password you do not use anywhere else, at least 15 characters; a password manager can make and remember one for you.";
+pub const PASSWORD_GUIDANCE: &str = "Choose a long password you do not use anywhere else, at least 15 characters; a password manager can make and remember one for you.";
 
 /// A visitor signs up with an address, a Display name and a password.
 #[derive(Debug, Deserialize, ToSchema)]
@@ -117,7 +116,7 @@ pub async fn sign_up(
 
     match store_sign_up(&state, email, &display_name, &hash).await {
         Ok(()) => accepted(),
-        Err(err) => internal(err, "signing up"),
+        Err(err) => internal(&err, "signing up"),
     }
 }
 
@@ -158,7 +157,7 @@ pub async fn verify_email(
         )
             .into_response(),
         Ok(false) => invalid_token(),
-        Err(err) => internal(err, "following a verification link"),
+        Err(err) => internal(&err, "following a verification link"),
     }
 }
 
@@ -176,11 +175,14 @@ pub async fn verify_email(
         (status = 500, description = "The request failed", body = ErrorBody)
     )
 )]
-pub async fn resend(State(state): State<Arc<AppState>>, Json(request): Json<ResendRequest>) -> Response {
+pub async fn resend(
+    State(state): State<Arc<AppState>>,
+    Json(request): Json<ResendRequest>,
+) -> Response {
     let email = request.email.trim();
     match store_resend(&state, email).await {
         Ok(()) => accepted(),
-        Err(err) => internal(err, "resending a verification mail"),
+        Err(err) => internal(&err, "resending a verification mail"),
     }
 }
 
@@ -202,7 +204,7 @@ fn invalid_token() -> Response {
     )
 }
 
-fn internal(err: sqlx::Error, doing: &str) -> Response {
+fn internal(err: &sqlx::Error, doing: &str) -> Response {
     // The error may name a column or a table but never a value, so it is safe
     // to log; the response says nothing more.
     tracing::error!(error = %err, "the database failed while {doing}");
@@ -252,15 +254,12 @@ fn valid_email(address: &str) -> bool {
         return false;
     };
     let local_ok = (1..=64).contains(&local.len())
-        && local.chars().all(|c| {
-            c.is_ascii_alphanumeric()
-                || "!#$%&'*+-/=?^_`{|}~.".contains(c)
-        });
+        && local
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "!#$%&'*+-/=?^_`{|}~.".contains(c));
     let domain_ok = domain.split('.').all(|label| {
         (1..=63).contains(&label.len())
-            && label
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-')
+            && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
             && !label.starts_with('-')
             && !label.ends_with('-')
     }) && !domain.is_empty();
@@ -316,11 +315,10 @@ async fn store_sign_up(
                 email,
                 "notice",
                 "Someone tried to sign up with your runway-site address",
-                format!(
-                    "Someone tried to sign up for runway-site with this email address.\n\n\
-                     You already have an account here, so no new account was made. If it was \
-                     not you, no action is needed.\n"
-                ),
+                "Someone tried to sign up for runway-site with this email address.\n\n\
+                 You already have an account here, so no new account was made. If it was \
+                 not you, no action is needed.\n"
+                    .to_string(),
             )
             .await?;
         }

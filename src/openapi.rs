@@ -3,7 +3,9 @@
 use utoipa::OpenApi;
 use utoipa::openapi::OpenApi as Document;
 
-use crate::accounts::{Accepted, ResendRequest, SignUpRequest, Verified, VerifyEmailRequest, PASSWORD_GUIDANCE};
+use crate::accounts::{
+    Accepted, PASSWORD_GUIDANCE, ResendRequest, SignUpRequest, Verified, VerifyEmailRequest,
+};
 use crate::error::{ErrorBody, ErrorDetail};
 
 #[derive(OpenApi)]

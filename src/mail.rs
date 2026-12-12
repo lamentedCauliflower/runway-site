@@ -27,7 +27,7 @@ const POLL: Duration = Duration::from_millis(100);
 const RETRY_BASE: Duration = Duration::from_secs(1);
 
 /// The longest delay between attempts.
-const RETRY_CAP: Duration = Duration::from_secs(15 * 60);
+const RETRY_CAP: Duration = Duration::from_mins(15);
 
 /// How many mails one claim takes.
 const BATCH: i64 = 10;
@@ -46,10 +46,12 @@ impl Mailer {
     /// Returns an error naming the setting when the From address, the password
     /// file or the TLS parameters cannot be read or parsed.
     pub fn new(pool: PgPool, settings: &Settings) -> Result<Self> {
-        let from: Mailbox = settings
-            .smtp_from
-            .parse()
-            .with_context(|| format!("RUNWAY_SITE_SMTP_FROM is not an address: {}", settings.smtp_from))?;
+        let from: Mailbox = settings.smtp_from.parse().with_context(|| {
+            format!(
+                "RUNWAY_SITE_SMTP_FROM is not an address: {}",
+                settings.smtp_from
+            )
+        })?;
 
         let builder = match settings.smtp_tls {
             SmtpTls::None => {
@@ -57,11 +59,11 @@ impl Mailer {
             }
             SmtpTls::StartTls => AsyncSmtpTransport::<Tokio1Executor>::relay(&settings.smtp_host)
                 .with_context(|| {
-                    format!(
-                        "RUNWAY_SITE_SMTP_HOST is not usable with STARTTLS: {}",
-                        settings.smtp_host
-                    )
-                })?,
+                format!(
+                    "RUNWAY_SITE_SMTP_HOST is not usable with STARTTLS: {}",
+                    settings.smtp_host
+                )
+            })?,
             SmtpTls::Implicit => {
                 let tls = TlsParameters::new(settings.smtp_host.clone()).with_context(|| {
                     format!(
@@ -125,7 +127,6 @@ impl Mailer {
         .context("claiming due mail")?;
 
         for (id, recipient, subject, body, attempts) in rows {
-
             match self.send(&recipient, &subject, &body).await {
                 Ok(()) => {
                     sqlx::query("INSERT INTO mail_sent (mail_id) VALUES ($1)")
@@ -191,7 +192,11 @@ fn retry_delay(attempts: i32) -> Duration {
 
 /// The relay's password: the whole file, without its final newline.
 fn read_password(path: &Path) -> Result<String> {
-    let password = std::fs::read_to_string(path)
-        .with_context(|| format!("RUNWAY_SITE_SMTP_PASSWORD_FILE cannot be read: {}", path.display()))?;
+    let password = std::fs::read_to_string(path).with_context(|| {
+        format!(
+            "RUNWAY_SITE_SMTP_PASSWORD_FILE cannot be read: {}",
+            path.display()
+        )
+    })?;
     Ok(password.trim_end_matches(['\r', '\n']).to_string())
 }

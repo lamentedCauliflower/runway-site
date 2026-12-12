@@ -101,18 +101,14 @@ async fn sign_up_mails_a_link_that_makes_the_user_verified() {
     );
 
     let token = verification_token(&mail.body);
-    let (status, _) = body(
-        post_json(&api, "/api/verify-email", json!({ "token": token })).await,
-    )
-    .await;
+    let (status, _) =
+        body(post_json(&api, "/api/verify-email", json!({ "token": token })).await).await;
     assert_eq!(status, StatusCode::OK);
     assert!(verified(&env, "ada@example.com").await);
 
     // A used token is final.
-    let (status, response) = body(
-        post_json(&api, "/api/verify-email", json!({ "token": token })).await,
-    )
-    .await;
+    let (status, response) =
+        body(post_json(&api, "/api/verify-email", json!({ "token": token })).await).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     let error: Value = serde_json::from_str(&response).expect("a JSON error");
     assert_eq!(error["error"]["code"], "invalid_token");
@@ -135,7 +131,9 @@ async fn sign_up_on_a_known_address_answers_the_same_and_mails_a_notice() {
         .wait_for_count("ada@example.com", 2, Duration::from_secs(10))
         .await;
     assert!(
-        mails.iter().any(|mail| mail.subject.contains("Someone tried")),
+        mails
+            .iter()
+            .any(|mail| mail.subject.contains("Someone tried")),
         "the known address gets the notice: {mails:?}"
     );
     assert!(
@@ -145,7 +143,8 @@ async fn sign_up_on_a_known_address_answers_the_same_and_mails_a_notice() {
 }
 
 #[tokio::test]
-async fn resend_answers_the_same_for_known_unknown_and_verified_and_only_the_unverified_is_mailed() {
+async fn resend_answers_the_same_for_known_unknown_and_verified_and_only_the_unverified_is_mailed()
+{
     let env = fresh_env().await;
     let api = Api::start(&env).await;
 
@@ -161,10 +160,8 @@ async fn resend_answers_the_same_for_known_unknown_and_verified_and_only_the_unv
         .wait_for("verified@example.com", Duration::from_secs(10))
         .await;
     let token = verification_token(&mail.body);
-    let (status, _) = body(
-        post_json(&api, "/api/verify-email", json!({ "token": token })).await,
-    )
-    .await;
+    let (status, _) =
+        body(post_json(&api, "/api/verify-email", json!({ "token": token })).await).await;
     assert_eq!(status, StatusCode::OK);
 
     api.mail()
@@ -234,15 +231,15 @@ async fn resend_answers_the_same_for_known_unknown_and_verified_and_only_the_unv
     );
 
     // The old link stops working; the fresh one works.
-    let (status, _) = body(
-        post_json(&api, "/api/verify-email", json!({ "token": token })).await,
-    )
-    .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "the old link is gone");
-    let (status, _) = body(
-        post_json(&api, "/api/verify-email", json!({ "token": fresh_token })).await,
-    )
-    .await;
+    let (status, _) =
+        body(post_json(&api, "/api/verify-email", json!({ "token": token })).await).await;
+    assert_eq!(
+        status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "the old link is gone"
+    );
+    let (status, _) =
+        body(post_json(&api, "/api/verify-email", json!({ "token": fresh_token })).await).await;
     assert_eq!(status, StatusCode::OK, "the fresh link works");
 }
 
@@ -275,10 +272,8 @@ async fn an_expired_token_fails() {
     .expect("insert an expired link");
     pool.close().await;
 
-    let (status, response) = body(
-        post_json(&api, "/api/verify-email", json!({ "token": token })).await,
-    )
-    .await;
+    let (status, response) =
+        body(post_json(&api, "/api/verify-email", json!({ "token": token })).await).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     let error: Value = serde_json::from_str(&response).expect("a JSON error");
     assert_eq!(error["error"]["code"], "invalid_token");
@@ -290,10 +285,8 @@ async fn an_unknown_token_fails() {
     let env = fresh_env().await;
     let api = Api::start(&env).await;
 
-    let (status, response) = body(
-        post_json(&api, "/api/verify-email", json!({ "token": "deadbeef" })).await,
-    )
-    .await;
+    let (status, response) =
+        body(post_json(&api, "/api/verify-email", json!({ "token": "deadbeef" })).await).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     let error: Value = serde_json::from_str(&response).expect("a JSON error");
     assert_eq!(error["error"]["code"], "invalid_token");
@@ -329,7 +322,11 @@ async fn passwords_are_counted_in_code_points_after_nfc() {
     let before_only = format!("{}e\u{301}", "a".repeat(13));
     assert_eq!(before_only.chars().count(), 15);
     let (status, _) = body(sign_up(&api, "before@example.com", &before_only).await).await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "counted after NFC");
+    assert_eq!(
+        status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "counted after NFC"
+    );
 
     // 14 plain code points plus the decomposed pair is 15 after NFC.
     let after_only = format!("{}e\u{301}", "a".repeat(14));
@@ -343,7 +340,9 @@ async fn passwords_are_counted_in_code_points_after_nfc() {
 
     // 64 characters and non-ASCII passwords work.
     assert_eq!(
-        sign_up(&api, "long@example.com", &"p".repeat(64)).await.status(),
+        sign_up(&api, "long@example.com", &"p".repeat(64))
+            .await
+            .status(),
         StatusCode::ACCEPTED
     );
     assert_eq!(
@@ -390,12 +389,11 @@ async fn only_the_hash_of_a_token_reaches_the_link_table() {
     let expected = hex::encode(Sha256::digest(token.as_bytes()));
 
     let pool = pool(&env).await;
-    let stored: String = sqlx::query_scalar(
-        "SELECT encode(token_hash, 'hex') FROM email_verification_link",
-    )
-    .fetch_one(&pool)
-    .await
-    .expect("read the link's token hash");
+    let stored: String =
+        sqlx::query_scalar("SELECT encode(token_hash, 'hex') FROM email_verification_link")
+            .fetch_one(&pool)
+            .await
+            .expect("read the link's token hash");
     let leaked: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM email_verification_link WHERE encode(token_hash, 'hex') = $1)",
     )
@@ -423,7 +421,11 @@ async fn the_openapi_document_covers_the_account_paths() {
         .await
         .expect("a JSON document");
 
-    for path in ["/api/sign-up", "/api/verify-email", "/api/verify-email/resend"] {
+    for path in [
+        "/api/sign-up",
+        "/api/verify-email",
+        "/api/verify-email/resend",
+    ] {
         assert!(
             document["paths"].get(path).is_some(),
             "the document covers {path}: {}",
