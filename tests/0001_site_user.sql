@@ -399,11 +399,6 @@ BEGIN
 END
 $$;
 
-SELECT pg_temp.refused(
-  format('UPDATE site_user_disabled SET disabled_at = now() WHERE user_id = %s',
-         pg_temp.uid('grace@example.com')),
-  '23514', 'site_user_disabled_never_updated');
-
 DELETE FROM site_user_disabled WHERE user_id = pg_temp.uid('grace@example.com');
 
 DO $$

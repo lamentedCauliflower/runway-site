@@ -167,11 +167,6 @@
 --   Rules
 --     user_id references site_user (id) ON DELETE CASCADE: a Disabled row goes
 --     with its User.
---     site_user_disabled_never_updated refuses every UPDATE with SQLSTATE
---     23514 (check_violation) and CONSTRAINT =
---     'site_user_disabled_never_updated': Disabling and enabling are the
---     insertion and deletion of the row, never a change of it. Deleting the
---     row is how a User is enabled again, so DELETE is allowed.
 --
 -- DKNF: every rule beyond the domains and the keys is an inclusion dependency
 -- across tables -- the two foreign keys -- so every table is in DKNF too.
@@ -265,16 +260,3 @@ CREATE TRIGGER site_user_verified_never_updated
   BEFORE UPDATE ON site_user_verified
   FOR EACH ROW EXECUTE FUNCTION refuse_site_user_verified_change();
 
-CREATE FUNCTION refuse_site_user_disabled_change() RETURNS trigger
-  LANGUAGE plpgsql
-AS $$
-BEGIN
-  RAISE EXCEPTION 'the disable of user % is written once', OLD.user_id
-    USING ERRCODE = '23514', CONSTRAINT = 'site_user_disabled_never_updated';
-  RETURN NULL;
-END
-$$;
-
-CREATE TRIGGER site_user_disabled_never_updated
-  BEFORE UPDATE ON site_user_disabled
-  FOR EACH ROW EXECUTE FUNCTION refuse_site_user_disabled_change();
