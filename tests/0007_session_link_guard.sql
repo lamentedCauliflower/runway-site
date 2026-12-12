@@ -64,9 +64,10 @@ BEGIN
 END
 $$;
 
--- Ada, Grace, Blocked and Cascade are Verified; Blocked is then Disabled. The
--- rest stay unverified, so that a link of each purpose and an expired link of
--- each purpose have a User of their own.
+-- Ada, Grace and Blocked are Verified; Blocked is then Disabled. Cascade
+-- becomes Verified below by following a verification link, so it holds a used
+-- verification link. The rest stay unverified, so that a link of each purpose
+-- and an expired link of each purpose have a User of their own.
 INSERT INTO site_user (email, display_name, password_hash) VALUES
   ('ada@example.com', 'Ada', pg_temp.phc('ada')),
   ('grace@example.com', 'Grace', pg_temp.phc('grace')),
@@ -90,8 +91,7 @@ INSERT INTO site_user_verified (user_id)
 SELECT pg_temp.uid(email) FROM unnest(ARRAY[
   'ada@example.com',
   'grace@example.com',
-  'blocked@example.com',
-  'cascade@example.com'
+  'blocked@example.com'
 ]) AS email;
 
 -- Deleting a User's Verified row ends every session of that User in the same
@@ -406,7 +406,21 @@ $$;
 
 -- Deleting a User still deletes their Verified row, sessions and links in one
 -- statement, with no error, even though deleting the Verified row now also
--- ends sessions.
+-- ends sessions. Cascade holds a used verification link, which a Verified User
+-- can: following a link marks it used and then inserts the Verified row. It
+-- reaches Verified by issuing and following the link.
+INSERT INTO email_verification_link (token_hash, user_id, expires_at)
+VALUES (pg_temp.sha('v cascade'), pg_temp.uid('cascade@example.com'),
+        now() + interval '24 hours');
+
+DO $$
+BEGIN
+  PERFORM pg_temp.expect(
+    follow_email_verification_link(pg_temp.sha('v cascade')),
+    'the cascade User verifies by following a link');
+END
+$$;
+
 INSERT INTO site_session (token_hash, user_id, expires_at) VALUES
   (pg_temp.sha('cascade one'), pg_temp.uid('cascade@example.com'), now() + interval '1 day'),
   (pg_temp.sha('cascade two'), pg_temp.uid('cascade@example.com'), now() + interval '1 day');
@@ -431,6 +445,10 @@ BEGIN
     NOT EXISTS (SELECT 1 FROM site_user_verified
                  WHERE user_id = pg_temp.uid('cascade@example.com')),
     'deleting the User deletes the Verified row');
+  PERFORM pg_temp.expect(
+    NOT EXISTS (SELECT 1 FROM email_verification_link
+                 WHERE user_id = pg_temp.uid('cascade@example.com')),
+    'deleting the User deletes the verification link');
   PERFORM pg_temp.expect(
     NOT EXISTS (SELECT 1 FROM site_session
                  WHERE user_id = pg_temp.uid('cascade@example.com')),
