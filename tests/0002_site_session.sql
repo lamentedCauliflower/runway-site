@@ -148,6 +148,33 @@ SELECT pg_temp.refused(
          pg_temp.sha('ada live'), pg_temp.uid('grace@example.com'), '1 day'),
   '23505', 'site_session_pkey');
 
+-- Moving a session to another User is guarded as creating one: an UPDATE of
+-- user_id cannot hand a session to a User who is not Verified, nor to one who
+-- is Disabled, and each refusal names its guard.
+SELECT pg_temp.refused(
+  format('UPDATE site_session SET user_id = %s WHERE token_hash = %L',
+         pg_temp.uid('unverified@example.com'), pg_temp.sha('ada live')),
+  '23514', 'site_session_user_verified');
+
+SELECT pg_temp.refused(
+  format('UPDATE site_session SET user_id = %s WHERE token_hash = %L',
+         pg_temp.uid('disabled@example.com'), pg_temp.sha('ada live')),
+  '23514', 'site_session_user_enabled');
+
+-- A refused move leaves the session with the User it named.
+DO $$
+DECLARE
+  still_ada bigint;
+BEGIN
+  still_ada := site_session_user(pg_temp.sha('ada live'));
+
+  IF still_ada IS DISTINCT FROM pg_temp.uid('ada@example.com') THEN
+    RAISE EXCEPTION 'a refused move left the session with %, expected %',
+      still_ada, pg_temp.uid('ada@example.com');
+  END IF;
+END
+$$;
+
 -- site_session_user returns the User of a live session, and NULL for an expired
 -- session, a session of exactly 30 days that has since expired, and an unknown
 -- hash.

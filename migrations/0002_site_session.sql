@@ -65,19 +65,24 @@
 --     database only caps it at NIST SP 800-63B-4's 30 days.
 --     user_id references site_user (id) ON DELETE CASCADE: a session belongs to
 --     a User who exists, and deleting that User deletes the session.
---     site_session_user_verified: the BEFORE INSERT trigger of that name calls
---     refuse_unverified_session, which locks the User's row FOR UPDATE and then
---     refuses a session whose User has no site_user_verified row, with SQLSTATE
---     23514 and CONSTRAINT = 'site_session_user_verified'. Locking the User's
---     row first makes a concurrent Disable, which inserts a
---     site_user_disabled row and so holds a key-share lock on the same row,
---     wait for this statement, and this statement then sees the Disable.
---     site_session_user_enabled: the BEFORE INSERT trigger of that name calls
---     refuse_disabled_session, which locks the User's row FOR UPDATE and then
---     refuses a session whose User has a site_user_disabled row, with SQLSTATE
---     23514 and CONSTRAINT = 'site_session_user_enabled'. A User who does not
---     exist is left to the foreign key, so an unknown id is a foreign-key
---     violation rather than a guard's refusal.
+--     site_session_user_verified: the BEFORE INSERT OR UPDATE OF user_id
+--     trigger of that name calls refuse_unverified_session, which locks the
+--     User's row FOR UPDATE and then refuses a session whose User has no
+--     site_user_verified row, with SQLSTATE 23514 and CONSTRAINT =
+--     'site_session_user_verified'. Both guard triggers also fire on an UPDATE
+--     of user_id, so a session cannot be moved to a User who may not sign in.
+--     The lock serializes this statement and a concurrent Disable, which
+--     inserts a site_user_disabled row and so holds a key-share lock on the
+--     same User row: whichever is first, the other waits, and the later
+--     statement sees the committed state, so the session insert refuses or the
+--     Disable's trigger deletes the session.
+--     site_session_user_enabled: the BEFORE INSERT OR UPDATE OF user_id
+--     trigger of that name calls refuse_disabled_session, which locks the
+--     User's row FOR UPDATE and then refuses a session whose User has a
+--     site_user_disabled row, with SQLSTATE 23514 and CONSTRAINT =
+--     'site_session_user_enabled'. A User who does not exist is left to the
+--     foreign key, so an unknown id is a foreign-key violation rather than a
+--     guard's refusal.
 --     site_user_disabled_ends_sessions: the AFTER INSERT trigger of that name
 --     on site_user_disabled calls end_disabled_site_user_sessions, which
 --     deletes every site_session row of that User in the same transaction, so
@@ -198,7 +203,7 @@ END
 $$;
 
 CREATE TRIGGER site_session_user_verified
-  BEFORE INSERT ON site_session
+  BEFORE INSERT OR UPDATE OF user_id ON site_session
   FOR EACH ROW EXECUTE FUNCTION refuse_unverified_session();
 
 CREATE FUNCTION refuse_disabled_session() RETURNS trigger
@@ -217,7 +222,7 @@ END
 $$;
 
 CREATE TRIGGER site_session_user_enabled
-  BEFORE INSERT ON site_session
+  BEFORE INSERT OR UPDATE OF user_id ON site_session
   FOR EACH ROW EXECUTE FUNCTION refuse_disabled_session();
 
 CREATE FUNCTION end_disabled_site_user_sessions() RETURNS trigger
