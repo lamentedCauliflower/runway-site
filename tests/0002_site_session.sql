@@ -366,8 +366,13 @@ DELETE FROM site_user_disabled WHERE user_id = pg_temp.uid('shadow@example.com')
 ALTER TABLE site_user_disabled ENABLE TRIGGER site_user_disabled_ends_sessions;
 DELETE FROM site_session WHERE token_hash = pg_temp.sha('shadow live');
 
--- A failed sign-in is one upsert per User, and the count rises on each.
-INSERT INTO sign_in_failure (user_id) VALUES (pg_temp.uid('ada@example.com'));
+-- A failed sign-in is one upsert per User: the first inserts the row and each
+-- later one raises the count.
+INSERT INTO sign_in_failure (user_id)
+VALUES (pg_temp.uid('ada@example.com'))
+ON CONFLICT (user_id) DO UPDATE
+  SET failures = sign_in_failure.failures + 1,
+      last_failed_at = now();
 INSERT INTO sign_in_failure (user_id)
 VALUES (pg_temp.uid('ada@example.com'))
 ON CONFLICT (user_id) DO UPDATE
@@ -379,7 +384,11 @@ ON CONFLICT (user_id) DO UPDATE
   SET failures = sign_in_failure.failures + 1,
       last_failed_at = now();
 
-INSERT INTO sign_in_failure (user_id) VALUES (pg_temp.uid('grace@example.com'));
+INSERT INTO sign_in_failure (user_id)
+VALUES (pg_temp.uid('grace@example.com'))
+ON CONFLICT (user_id) DO UPDATE
+  SET failures = sign_in_failure.failures + 1,
+      last_failed_at = now();
 INSERT INTO sign_in_failure (user_id)
 VALUES (pg_temp.uid('grace@example.com'))
 ON CONFLICT (user_id) DO UPDATE
