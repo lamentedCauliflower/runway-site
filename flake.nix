@@ -31,22 +31,14 @@
       );
 
       apps = forEachSystem (
-        _pkgs: system:
-        let
-          packages = self.packages.${system};
-        in
-        {
+        _pkgs: _system: {
           default = {
             type = "app";
-            program = lib.getExe packages.runway-site;
-          };
-          runway-site = {
-            type = "app";
-            program = lib.getExe packages.runway-site;
+            program = lib.getExe self.packages.${_system}.schema-test;
           };
           schema-test = {
             type = "app";
-            program = lib.getExe packages.schema-test;
+            program = lib.getExe self.packages.${_system}.schema-test;
           };
         }
       );
