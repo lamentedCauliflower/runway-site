@@ -10,6 +10,10 @@ The site where fashion designers browse the runway catalogue for inspiration, Li
 A person with an account on the site, who signs in with an email address and a password.
 _Avoid_: member, customer, account (for the person), Admin (runway's term for who signs in to its Admin Console)
 
+**Display name**:
+The name a User must give at sign-up and may change at any time, by which the site greets them. It is shown to that User alone and need not be unique; Users are told apart by their email address.
+_Avoid_: username, handle, nickname, profile name
+
 **Verified**:
 Of a User: has followed the link sent to their email address. Only a Verified User signs in.
 _Avoid_: confirmed, activated
@@ -35,5 +39,5 @@ _Avoid_: pin, bookmark, add
 ### Browsing
 
 **Feed**:
-The endless list of visible Images the site opens on, shuffled anew each time it is opened or newest first, narrowed by filters.
+The endless list of visible Images the site opens on, narrowed by filters, in the order the User picks: shuffled, the default, a fresh random order each time the Feed is opened; or newest first.
 _Avoid_: timeline, stream, gallery, explore, home

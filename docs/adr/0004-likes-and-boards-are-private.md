@@ -1,6 +1,6 @@
 # Likes and Boards are private
 
-A User's Likes and Boards are seen by that User alone: no shared or public Boards, no public profiles, no Like counts. So no User ever sees anything another User wrote, there is nothing to moderate or report, and the site needs no admin screens: a User is Disabled or enabled again by a command on the host. Users are told apart only by their email address; the display name is shown to its own User.
+A User's Likes and Boards are seen by that User alone: no shared or public Boards, no public profiles, no Like counts. So no User ever sees anything another User wrote, there is nothing to moderate or report, and the site needs no admin screens: a User is Disabled or enabled again by a command on the host. Users are told apart only by their email address; a User's Display name is shown to that User alone.
 
 ## Considered Options
 
