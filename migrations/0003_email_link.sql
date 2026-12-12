@@ -76,7 +76,7 @@
 --     times and used marks refute every split that separates token_hash from
 --     user_id, because the join of the two projections holds 4 rows for the 2
 --     (for instance *[{token_hash}][{user_id, created_at, expires_at, used}],
---     whose projections join to the 2 x 1 = 2 rows, and
+--     whose projections join to the 2 x 2 = 4 rows, and
 --     *[{token_hash, user_id}][{created_at, expires_at, used}], whose
 --     projections join to the 2 x 2 = 4). No nontrivial JD holds that a
 --     candidate key does not imply.

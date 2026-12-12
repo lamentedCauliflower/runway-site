@@ -150,6 +150,44 @@ BEGIN
 END
 $$;
 
+-- The same holds for the other two purposes: an expired verification link and
+-- an expired email change link do nothing and stay unused.
+INSERT INTO email_verification_link (token_hash, user_id, created_at, expires_at)
+VALUES (pg_temp.sha('v-expired'), pg_temp.uid('p2@example.com'),
+        now() - interval '2 hours', now() - interval '1 hour');
+
+INSERT INTO email_change_link (token_hash, user_id, new_email, created_at, expires_at)
+VALUES (pg_temp.sha('e-expired'), pg_temp.uid('reset@example.com'),
+        'expired-change@example.com',
+        now() - interval '2 hours', now() - interval '1 hour');
+
+DO $$
+DECLARE
+  took boolean;
+  used boolean;
+  verified integer;
+  stored text;
+BEGIN
+  took := follow_email_verification_link(pg_temp.sha('v-expired'));
+  PERFORM pg_temp.expect(NOT took, 'an expired verification link does nothing');
+  SELECT l.used INTO used
+    FROM email_verification_link l WHERE l.token_hash = pg_temp.sha('v-expired');
+  SELECT count(*) INTO verified
+    FROM site_user_verified WHERE user_id = pg_temp.uid('p2@example.com');
+  PERFORM pg_temp.expect(NOT used, 'the expired verification link stays unused');
+  PERFORM pg_temp.expect(verified = 0, 'the User stays unverified');
+
+  took := follow_email_change_link(pg_temp.sha('e-expired'));
+  PERFORM pg_temp.expect(NOT took, 'an expired email change link does nothing');
+  SELECT l.used INTO used
+    FROM email_change_link l WHERE l.token_hash = pg_temp.sha('e-expired');
+  SELECT email INTO stored
+    FROM site_user WHERE id = pg_temp.uid('reset@example.com');
+  PERFORM pg_temp.expect(NOT used, 'the expired email change link stays unused');
+  PERFORM pg_temp.expect(stored = 'reset@example.com', 'the address is unchanged');
+END
+$$;
+
 -- The newest link replaces the older: after the row is replaced, the older
 -- token fails and only the newer one works.
 INSERT INTO email_verification_link (token_hash, user_id, expires_at)
