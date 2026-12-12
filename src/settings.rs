@@ -20,6 +20,11 @@ pub struct Settings {
 }
 
 impl Settings {
+    /// Reads every setting from the environment.
+    ///
+    /// # Errors
+    /// Returns an error naming the setting when one is missing or cannot be
+    /// parsed.
     pub fn from_env() -> Result<Self> {
         let log = or_default("RUNWAY_SITE_LOG", "info");
         EnvFilter::try_new(&log)
@@ -30,6 +35,19 @@ impl Settings {
             database_url: required("RUNWAY_SITE_DATABASE_URL")?,
             log,
         })
+    }
+}
+
+// A manual `Debug`, because a derived one would print the database URL, which
+// may carry a password.
+impl std::fmt::Debug for Settings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Settings")
+            .field("listen", &self.listen)
+            .field("public_url", &self.public_url)
+            .field("database_url", &"<redacted>")
+            .field("log", &self.log)
+            .finish()
     }
 }
 

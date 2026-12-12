@@ -1,13 +1,12 @@
-//! `runway-site`: the site's backend. It reads its settings, applies the
-//! migrations, and serves the JSON API under `/api` until SIGTERM.
+//! `runway-site`: the site's backend. It connects to Postgres, applies the
+//! migrations, and serves the JSON API under `/api` until SIGTERM. The binary
+//! reads its settings and sets up the logs before it calls [`run`].
 
-use std::process::ExitCode;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
-use tracing_subscriber::EnvFilter;
 
 mod app;
 mod error;
@@ -15,50 +14,19 @@ mod openapi;
 mod settings;
 mod shutdown;
 
-use settings::Settings;
+pub use app::router;
+pub use settings::Settings;
 
 /// How long the backend waits for Postgres before it exits.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Runs the service: a setting it cannot parse exits non-zero and names it.
-pub async fn run() -> ExitCode {
-    let settings = match Settings::from_env() {
-        Ok(settings) => settings,
-        Err(err) => {
-            eprintln!("runway-site: {err:#}");
-            return ExitCode::FAILURE;
-        }
-    };
-    match init_logging(&settings.log) {
-        Ok(()) => {}
-        Err(err) => {
-            eprintln!("runway-site: {err:#}");
-            return ExitCode::FAILURE;
-        }
-    }
-
-    match serve(settings).await {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(err) => {
-            tracing::error!(error = format!("{err:#}"), "runway-site failed");
-            ExitCode::FAILURE
-        }
-    }
-}
-
-/// JSON logs, filtered by `RUNWAY_SITE_LOG`.
-fn init_logging(level: &str) -> Result<()> {
-    let filter = EnvFilter::try_new(level)
-        .with_context(|| format!("RUNWAY_SITE_LOG is not a log filter: {level}"))?;
-    tracing_subscriber::fmt()
-        .json()
-        .with_env_filter(filter)
-        .init();
-    Ok(())
-}
-
-async fn serve(settings: Settings) -> Result<()> {
-    let mut shutdown = shutdown::install().context("installing the signal handlers")?;
+/// Runs the service until SIGTERM.
+///
+/// # Errors
+/// Returns an error, with the setting named where one applies, when Postgres
+/// cannot be reached, the migrations fail, or the listener cannot be bound.
+pub async fn run(settings: Settings) -> Result<()> {
+    let mut shutdown = shutdown::install().context("installing the signal handler")?;
 
     tracing::info!(step = "connect", "connecting to Postgres");
     let pool = tokio::time::timeout(
@@ -90,7 +58,7 @@ async fn serve(settings: Settings) -> Result<()> {
         "runway-site is serving"
     );
 
-    axum::serve(listener, app::router())
+    axum::serve(listener, router())
         .with_graceful_shutdown(async move { shutdown.wait().await })
         .await
         .context("serving the API")?;

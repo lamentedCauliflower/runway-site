@@ -9,6 +9,7 @@ use utoipa::ToSchema;
 /// The shape every failed request answers with.
 #[derive(Debug, serde::Serialize, ToSchema)]
 pub struct ErrorBody {
+    /// The failure the request answered with.
     pub error: ErrorDetail,
 }
 
