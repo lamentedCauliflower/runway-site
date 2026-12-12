@@ -1,5 +1,5 @@
 {
-  description = "runway-site: the site's Postgres schema as sqlx migrations, and its schema harness";
+  description = "runway-site: the site's backend and Postgres schema, with its schema harness";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -14,22 +14,46 @@
       forEachSystem = f: lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system} system);
     in
     {
+      overlays.default = final: _prev: {
+        runway-site = final.callPackage ./package.nix { };
+      };
+
       packages = forEachSystem (
-        pkgs: _system: {
+        pkgs: _system:
+        let
+          runway-site = pkgs.callPackage ./package.nix { };
+        in
+        {
+          inherit runway-site;
+          default = runway-site;
           schema-test = pkgs.callPackage ./schema-test.nix { };
         }
       );
 
       apps = forEachSystem (
-        _pkgs: _system: {
+        _pkgs: system:
+        let
+          packages = self.packages.${system};
+        in
+        {
           default = {
             type = "app";
-            program = lib.getExe self.packages.${_system}.schema-test;
+            program = lib.getExe packages.runway-site;
+          };
+          runway-site = {
+            type = "app";
+            program = lib.getExe packages.runway-site;
           };
           schema-test = {
             type = "app";
-            program = lib.getExe self.packages.${_system}.schema-test;
+            program = lib.getExe packages.schema-test;
           };
+        }
+      );
+
+      checks = forEachSystem (
+        _pkgs: system: {
+          runway-site = self.packages.${system}.runway-site;
         }
       );
 

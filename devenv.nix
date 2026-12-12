@@ -9,11 +9,22 @@ let
   # Postgres listens on a Unix socket and exports where it is, so nothing
   # below repeats its socket path or port.
   databaseUrl = "postgres:///${database}?host=${config.env.PGHOST}&port=${toString config.env.PGPORT}&user=${database}";
+
+  inherit (pkgs)
+    deadnix
+    nixfmt
+    statix
+    ;
 in
 {
+  languages.rust.enable = true;
+
   packages = [
+    deadnix
+    nixfmt
     pkgs.postgresql_18
     pkgs.sqlx-cli
+    statix
   ];
 
   services.postgres = {
@@ -35,9 +46,19 @@ in
   # would make that setup connect as a role that does not exist yet.
   env = {
     DATABASE_URL = databaseUrl;
+    RUNWAY_SITE_DATABASE_URL = databaseUrl;
   };
 
   enterTest = ''
+    export CARGO_BUILD_WARNINGS=deny
+    cargo fmt --check
+    cargo clippy --all-targets --all-features
+    RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
+    cargo test --all-features
     nix run .#schema-test
+    nix fmt -- --ci
+    statix check .
+    deadnix --fail .
+    nix flake check
   '';
 }
