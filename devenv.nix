@@ -30,7 +30,11 @@ in
     initialScript = "ALTER ROLE ${database} CREATEDB;";
   };
 
-  env.DATABASE_URL = databaseUrl;
+  env = {
+    DATABASE_URL = databaseUrl;
+    PGDATABASE = database;
+    PGUSER = database;
+  };
 
   enterTest = ''
     nix run .#schema-test
