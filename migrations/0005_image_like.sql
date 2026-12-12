@@ -64,8 +64,8 @@
 --     those implied by the key: with only the FD {user_id, image_id} ->
 --     liked_at, a binary JD *[R1][R2] is implied only when R1 ∩ R2 -> R1 - R2
 --     or R1 ∩ R2 -> R2 - R1, and no intersection of two components here is a
---     superkey (for the disjoint ones it is empty), while the three-way JDs
---     are refuted below. So the table is in 5NF.
+--     superkey (for the disjoint ones it is empty), while the three-way JD
+--     is refuted below. So the table is in 5NF.
 --       u, i, t are user_id, image_id and liked_at. Each witness is a set of
 --       Like rows; the JD's join then holds more rows than the witness.
 --       *[{u,t}][{i}]: one row (u1,i1,t1) and one (u2,i2,t2) with all six
@@ -79,10 +79,11 @@
 --       *[{u,i}][{i,t}]  (i |->> u): one Image is Liked by u1 at t1 and by u2
 --         at t2, rows (u1,i1,t1) and (u2,i1,t2): the join holds the spurious
 --         (u1,i1,t2), 4 rows for the 2.
---       *[{u,t}][{i,t}]  (t |->> u | i): rows (u1,i1,t1) and (u2,i2,t2) with
---         all six values distinct: the join holds the spurious (u1,i2,t1), 4
---         rows for the 2.
---       *[{u,i}][{u,t}][{i,t}]  (the three-way JDs of the cycle): rows
+--       *[{u,t}][{i,t}]  (t |->> u | i): rows (u1,i1,t1) and (u2,i2,t1) with
+--         u1 <> u2 and i1 <> i2: the join holds the spurious (u1,i2,t1), 4
+--         rows for the 2. The two rows share liked_at, so π_{u,t} and π_{i,t}
+--         join on t alone and give every combination; {u,i} -> t still holds.
+--       *[{u,i}][{u,t}][{i,t}]  (the three-way JD of the cycle): rows
 --         (u1,i1,t1), (u1,i2,t2) and (u2,i1,t2): π_{u,i} ⋈ π_{u,t} ⋈ π_{i,t}
 --         holds the spurious (u1,i1,t2) as well, 4 rows for the 3.
 --     Every JD that is left has a component equal to A, and is trivial.
