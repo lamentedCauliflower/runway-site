@@ -185,6 +185,32 @@ BEGIN
 END
 $$;
 
+-- A session that expires while the transaction is open is expired at the
+-- statement's clock, not the transaction's: insert one ending a second after
+-- the insert, sleep past it, and site_session_user must return NULL.
+INSERT INTO site_session (token_hash, user_id, started_at, expires_at)
+VALUES
+  (pg_temp.sha('ada expiring'), pg_temp.uid('ada@example.com'),
+   statement_timestamp() - interval '1 second',
+   statement_timestamp() + interval '1 second');
+
+SELECT pg_sleep(2);
+
+DO $$
+DECLARE
+  expiring bigint;
+BEGIN
+  expiring := site_session_user(pg_temp.sha('ada expiring'));
+
+  IF expiring IS NOT NULL THEN
+    RAISE EXCEPTION 'a session that expired mid-transaction returned %, expected NULL',
+      expiring;
+  END IF;
+END
+$$;
+
+DELETE FROM site_session WHERE token_hash = pg_temp.sha('ada expiring');
+
 -- Signing out one browser is one DELETE, and it ends only that session.
 DO $$
 DECLARE

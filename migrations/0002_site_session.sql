@@ -141,14 +141,16 @@
 --
 -- Function site_session_user(sha256_digest) RETURNS bigint
 --   LANGUAGE sql STABLE. It returns the User id of the session whose token hash
---   it is given, when that session has not expired at the statement's now() and
+--   it is given, when that session has not expired at the statement's start and
 --   its User is not Disabled, and NULL otherwise: for an expired session, a
---   hash no session holds, and a session of a Disabled User. STABLE lets now()
---   be the statement's time, so one query reads one clock. The backend
---   authenticates with this function only, never by reading site_session
---   itself.
+--   hash no session holds, and a session of a Disabled User. It compares with
+--   statement_timestamp(), the start of the calling statement rather than the
+--   transaction, so a session that expires while the transaction is open is
+--   dead, and one query reads one clock; the function is STABLE because
+--   statement_timestamp() is. The backend authenticates with this function
+--   only, never by reading site_session itself.
 --
--- DKNF: beyond the domains and the keys, the rules are the two row CHECKs,
+-- DKNF: beyond the domains and the keys, the rules are the three row CHECKs,
 -- which bound a session's time pair and a failure count, and the inclusion
 -- dependencies across tables that the foreign keys, the guard triggers and the
 -- session-ending triggers state; so every table is in DKNF too.
@@ -265,7 +267,7 @@ AS $$
   SELECT s.user_id
     FROM site_session s
    WHERE s.token_hash = token
-     AND s.expires_at > now()
+     AND s.expires_at > statement_timestamp()
      AND NOT EXISTS (
        SELECT 1 FROM site_user_disabled d WHERE d.user_id = s.user_id
      )
