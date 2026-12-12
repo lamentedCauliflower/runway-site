@@ -148,9 +148,10 @@
 --   authenticates with this function only, never by reading site_session
 --   itself.
 --
--- DKNF: every rule beyond the domains and the keys is an inclusion dependency
--- across tables -- the foreign keys and the guard triggers -- so every table is
--- in DKNF too.
+-- DKNF: beyond the domains and the keys, the rules are the two row CHECKs,
+-- which bound a session's time pair and a failure count, and the inclusion
+-- dependencies across tables that the foreign keys, the guard triggers and the
+-- session-ending triggers state; so every table is in DKNF too.
 
 CREATE TABLE site_session (
   token_hash sha256_digest NOT NULL,
