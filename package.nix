@@ -1,5 +1,7 @@
 {
+  aws-lc,
   lib,
+  pkg-config,
   rustPlatform,
 }:
 let
@@ -21,6 +23,12 @@ rustPlatform.buildRustPackage {
   };
 
   cargoLock.lockFile = ./Cargo.lock;
+
+  # aws-lc-sys, through sqlx's rustls support, links nixpkgs' AWS-LC instead of
+  # building its own copy: the cargo setup hook asks for the system one.
+  nativeBuildInputs = [ pkg-config ];
+  buildInputs = [ aws-lc ];
+  env.AWS_LC_SYS_USE_SYSTEM = "1";
 
   # Only the unit tests: the end-to-end tests need Postgres and run in
   # `devenv test`.
