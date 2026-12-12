@@ -19,8 +19,8 @@ in
   services.postgres = {
     enable = true;
     package = pkgs.postgresql_18;
-    # A plain `runway_site` role owns the database, so the URL names it instead
-    # of whatever user the shell runs as; it creates each test's own database.
+    # A plain `runway_site` role owns the database and may create databases, so
+    # the URL names it instead of whatever user the shell runs as.
     initialDatabases = [
       {
         name = database;
@@ -30,10 +30,11 @@ in
     initialScript = "ALTER ROLE ${database} CREATEDB;";
   };
 
+  # `PGUSER` stays out of `env`: the Postgres service starts with the shell's
+  # environment and sets up its roles as the shell's user, so a `PGUSER` here
+  # would make that setup connect as a role that does not exist yet.
   env = {
     DATABASE_URL = databaseUrl;
-    PGDATABASE = database;
-    PGUSER = database;
   };
 
   enterTest = ''
