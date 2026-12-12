@@ -576,6 +576,23 @@ SELECT pg_temp.refused(
          pg_temp.mid('sent'), 'A body for a sent mail'),
   '23514', 'mail_pending_not_sent');
 
+-- A pending row cannot be rekeyed onto a sent mail either: the guard is on
+-- UPDATE OF mail_id too, so it is not enough to refuse the INSERT.
+WITH m AS (
+  INSERT INTO mail (recipient, purpose, subject)
+  VALUES ('rekey@example.com', 'notice', 'A notice')
+  RETURNING id
+)
+INSERT INTO fixtures SELECT 'rekey', id FROM m;
+
+INSERT INTO mail_pending (mail_id, body)
+VALUES (pg_temp.mid('rekey'), 'A body that is not sent yet');
+
+SELECT pg_temp.refused(
+  format('UPDATE mail_pending SET mail_id = %s WHERE mail_id = %s',
+         pg_temp.mid('sent'), pg_temp.mid('rekey')),
+  '23514', 'mail_pending_not_sent');
+
 SELECT pg_temp.refused(
   format('INSERT INTO mail_failure (mail_id, last_error) VALUES (%s, %L)',
          pg_temp.mid('sent'), 'relay refused the connection'),
@@ -636,7 +653,8 @@ $$;
 
 -- The claim at scale: many waiting mails, and the claim still reads
 -- mail_pending_next_attempt_at_idx in order, under LockRows, with no Sort and
--- no sequential scan of mail_pending.
+-- no sequential scan anywhere: both mail_pending and mail hold 200 000 rows,
+-- so a scan of either is a fallback the plan must not take.
 --
 -- The load runs with the outbox unlogged for this transaction only: the
 -- Workspace's Postgres volume writes slowly, and this many logged rows would
@@ -688,8 +706,8 @@ BEGIN
   IF plan::text ~ '"Node Type": "Sort"' THEN
     RAISE EXCEPTION 'the claim at scale needed a Sort: %', plan::text;
   END IF;
-  IF plan::text ~ 'Seq Scan on mail_pending' THEN
-    RAISE EXCEPTION 'the claim at scale scanned mail_pending sequentially: %', plan::text;
+  IF plan::text ~ '"Node Type": "Seq Scan"' THEN
+    RAISE EXCEPTION 'the claim at scale scanned a table sequentially: %', plan::text;
   END IF;
 END
 $$;

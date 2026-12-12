@@ -134,14 +134,15 @@
 --
 --       DELETE FROM mail_pending WHERE mail_id = $1;
 --
---     mail_pending_not_sent refuses an INSERT with SQLSTATE 23514
---     (check_violation) and CONSTRAINT = 'mail_pending_not_sent' when the
---     mail has a mail_sent row: a sent mail never waits again. It first takes
---     FOR UPDATE on the mail row: a foreign key's FOR KEY SHARE lock does not
---     conflict with another insert's, so without this a concurrent mail_sent
---     insert, whose foreign key takes FOR KEY SHARE, could commit after the
---     check and leave a sent mail pending. With the lock, that insert waits
---     and this check sees it.
+--     mail_pending_not_sent refuses an INSERT and an UPDATE OF mail_id with
+--     SQLSTATE 23514 (check_violation) and CONSTRAINT =
+--     'mail_pending_not_sent' when the mail has a mail_sent row: a sent mail
+--     never waits again, whether a sender inserts the row or rekeys an
+--     existing one onto it. It first takes FOR UPDATE on the mail row: a
+--     foreign key's FOR KEY SHARE lock does not conflict with another
+--     insert's, so without this a concurrent mail_sent insert, whose foreign
+--     key takes FOR KEY SHARE, could commit after the check and leave a sent
+--     mail pending. With the lock, that insert waits and this check sees it.
 --
 -- Table mail_failure
 --   Domains
@@ -195,10 +196,12 @@
 --     pending row in the same statement, so the body and the failure go with
 --     it.
 --
--- DKNF: every rule beyond the domains and the keys is an inclusion dependency
--- across tables -- the four foreign keys -- or a guard that keeps a state
--- final (mail_never_updated and mail_pending_not_sent), so every table is in
--- DKNF too.
+-- DKNF: every rule beyond the domains and the keys is either an inclusion
+-- dependency across tables -- the three foreign keys, mail_pending's and
+-- mail_sent's to mail, and mail_failure's to mail_pending -- or a guard on a
+-- state: mail_never_updated keeps a mail final, and mail_pending_not_sent with
+-- mail_sent_clears_pending keeps a sent mail from also being pending. Nothing
+-- else constrains a table, so every table is in DKNF too.
 
 CREATE TYPE mail_purpose AS ENUM (
   'verification',
@@ -282,6 +285,7 @@ BEGIN
   -- A foreign key's FOR KEY SHARE lock does not conflict with another insert's,
   -- so serialize with mail_sent inserts, whose foreign key takes FOR KEY SHARE:
   -- a concurrent sent insert either waits here or makes the check below see it.
+  -- An UPDATE OF mail_id reaches the same check, so a rekey is refused too.
   PERFORM 1 FROM mail WHERE id = NEW.mail_id FOR UPDATE;
 
   IF EXISTS (SELECT 1 FROM mail_sent WHERE mail_id = NEW.mail_id) THEN
@@ -294,6 +298,14 @@ $$;
 
 CREATE TRIGGER mail_pending_not_sent
   BEFORE INSERT ON mail_pending
+  FOR EACH ROW EXECUTE FUNCTION refuse_pending_for_sent_mail();
+
+-- The INSERT guard above does not see a rekey, and UPDATE mail_pending SET
+-- mail_id = <a sent mail> would leave a sent mail pending. This trigger runs
+-- the same check when a statement changes mail_id, so the documented UPDATE of
+-- attempts and next_attempt_at never invokes it.
+CREATE TRIGGER mail_pending_not_sent_on_update
+  BEFORE UPDATE OF mail_id ON mail_pending
   FOR EACH ROW EXECUTE FUNCTION refuse_pending_for_sent_mail();
 
 CREATE FUNCTION clear_pending_of_sent_mail() RETURNS trigger
