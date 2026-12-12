@@ -36,7 +36,12 @@ async fn any_other_api_path_answers_401_with_a_json_error() {
     let env = fresh_env().await;
     let api = Api::start(&env).await;
 
-    for (method, path) in [("GET", "/api/images"), ("POST", "/api/sign-in")] {
+    for (method, path) in [
+        ("GET", "/api"),
+        ("GET", "/api/"),
+        ("GET", "/api/images"),
+        ("POST", "/api/sign-in"),
+    ] {
         let response = client()
             .request(method.parse().expect("an HTTP method"), api.url(path))
             .send()

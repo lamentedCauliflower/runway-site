@@ -5,7 +5,6 @@ use std::net::SocketAddr;
 
 use anyhow::{Context, Result, bail};
 use axum::http::Uri;
-use tracing_subscriber::EnvFilter;
 
 /// Everything `runway-site` needs from its environment.
 pub struct Settings {
@@ -15,7 +14,7 @@ pub struct Settings {
     pub public_url: String,
     /// `RUNWAY_SITE_DATABASE_URL`, the Postgres database to use.
     pub database_url: String,
-    /// `RUNWAY_SITE_LOG`, the log filter.
+    /// `RUNWAY_SITE_LOG`, the log filter, which `main` parses before it serves.
     pub log: String,
 }
 
@@ -24,11 +23,10 @@ impl Settings {
     ///
     /// # Errors
     /// Returns an error naming the setting when one is missing or cannot be
-    /// parsed.
+    /// parsed. `RUNWAY_SITE_LOG` is parsed by `main`, which exits non-zero and
+    /// names it too.
     pub fn from_env() -> Result<Self> {
         let log = or_default("RUNWAY_SITE_LOG", "info");
-        EnvFilter::try_new(&log)
-            .with_context(|| format!("RUNWAY_SITE_LOG is not a log filter: {log}"))?;
         Ok(Self {
             listen: address("RUNWAY_SITE_LISTEN", "127.0.0.1:8080")?,
             public_url: url("RUNWAY_SITE_PUBLIC_URL", "http://127.0.0.1:8080")?,

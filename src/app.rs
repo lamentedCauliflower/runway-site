@@ -19,7 +19,10 @@ pub fn router() -> Router {
 
     Router::new()
         .nest("/api", api)
+        // `nest` sends the empty rest path to the top-level fallback, so the
+        // API root needs a route of its own in both spellings.
         .route("/api", any(unauthorized))
+        .route("/api/", any(unauthorized))
         .fallback(not_found)
 }
 

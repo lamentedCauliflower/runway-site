@@ -13,6 +13,8 @@ pub struct ErrorBody {
     pub error: ErrorDetail,
 }
 
+/// The stable code and developer-facing sentence a failed request answers
+/// with.
 #[derive(Debug, serde::Serialize, ToSchema)]
 pub struct ErrorDetail {
     /// A stable code, such as `unauthorized`.

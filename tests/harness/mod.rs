@@ -6,7 +6,10 @@
 //! Every test file shares this module, so a later ticket adds a file instead of
 //! editing another ticket's tests.
 
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "the harness module is compiled into several test binaries that each use a different subset"
+)]
 
 use std::process::{ExitStatus, Stdio};
 use std::sync::OnceLock;
@@ -19,10 +22,6 @@ use tokio::net::TcpListener;
 use tokio::process::{Child, Command};
 use tokio::sync::oneshot;
 use url::Url;
-
-/// The role devenv's Postgres creates, which owns the database and may create
-/// each test's own.
-const DATABASE_USER: &str = "runway_site";
 
 /// How long a start may take to answer before the test fails.
 const READY_TIMEOUT: Duration = Duration::from_secs(120);
@@ -244,7 +243,10 @@ impl Process {
             .status()
             .await
             .expect("send SIGTERM to runway-site");
-        self.child.wait().await.expect("runway-site exits")
+        tokio::time::timeout(READY_TIMEOUT, self.child.wait())
+            .await
+            .expect("runway-site stops on SIGTERM")
+            .expect("runway-site exits")
     }
 }
 
