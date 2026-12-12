@@ -188,7 +188,9 @@ CREATE DOMAIN display_name AS text
   CONSTRAINT display_name_length
   CHECK (char_length(VALUE) BETWEEN 1 AND 50)
   CONSTRAINT display_name_trimmed
-  CHECK (VALUE = btrim(VALUE))
+  CHECK (VALUE = btrim(VALUE)
+         AND VALUE COLLATE pg_c_utf8 !~ '^\s'
+         AND VALUE COLLATE pg_c_utf8 !~ '\s$')
   CONSTRAINT display_name_control
   CHECK (VALUE COLLATE pg_c_utf8 !~ '[[:cntrl:]]')
   CONSTRAINT display_name_nfc
@@ -198,7 +200,9 @@ CREATE DOMAIN board_name AS text
   CONSTRAINT board_name_length
   CHECK (char_length(VALUE) BETWEEN 1 AND 100)
   CONSTRAINT board_name_trimmed
-  CHECK (VALUE = btrim(VALUE))
+  CHECK (VALUE = btrim(VALUE)
+         AND VALUE COLLATE pg_c_utf8 !~ '^\s'
+         AND VALUE COLLATE pg_c_utf8 !~ '\s$')
   CONSTRAINT board_name_control
   CHECK (VALUE COLLATE pg_c_utf8 !~ '[[:cntrl:]]')
   CONSTRAINT board_name_nfc

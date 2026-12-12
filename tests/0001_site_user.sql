@@ -150,7 +150,7 @@ DO $$
 DECLARE
   bad text;
 BEGIN
-  FOREACH bad IN ARRAY ARRAY[' Ada', 'Ada ', ' '] LOOP
+  FOREACH bad IN ARRAY ARRAY[' Ada', 'Ada ', ' ', E'\u00a0Ada', E'Ada\u3000'] LOOP
     PERFORM pg_temp.refused(
       format('SELECT %L::display_name', bad),
       '23514', 'display_name_trimmed');
@@ -203,7 +203,7 @@ DO $$
 DECLARE
   bad text;
 BEGIN
-  FOREACH bad IN ARRAY ARRAY[' Board', 'Board ', ' '] LOOP
+  FOREACH bad IN ARRAY ARRAY[' Board', 'Board ', ' ', E'\u00a0Board', E'Board\u3000'] LOOP
     PERFORM pg_temp.refused(
       format('SELECT %L::board_name', bad),
       '23514', 'board_name_trimmed');
