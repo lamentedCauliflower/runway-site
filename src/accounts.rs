@@ -247,6 +247,20 @@ fn valid_display_name(raw: &str) -> Option<String> {
     ((1..=50).contains(&length) && !name.chars().any(char::is_control)).then_some(name)
 }
 
+// A resend that overlaps another for the same User finds the other's link
+// already there, or a Verification that landed first; either way the answer
+// stays the same.
+fn already_handled(err: &sqlx::Error) -> bool {
+    err.as_database_error().is_some_and(|db| {
+        matches!(
+            db.constraint(),
+            Some(
+                "email_verification_link_user_id_key" | "email_verification_link_user_not_verified"
+            )
+        )
+    })
+}
+
 // The address as the schema's domain accepts it: ASCII, one @, a bounded local
 // part and domain labels that do not start or end with a hyphen.
 fn valid_email(address: &str) -> bool {
@@ -338,7 +352,8 @@ async fn store_resend(state: &AppState, email: &str) -> Result<(), sqlx::Error> 
               WHERE lower(u.email COLLATE \"C\") = lower($1::text COLLATE \"C\")
                 AND NOT EXISTS (
                   SELECT 1 FROM site_user_verified v WHERE v.user_id = u.id
-                )",
+                )
+              FOR UPDATE",
         )
         .bind(email)
         .fetch_optional(&mut *tx)
@@ -348,7 +363,15 @@ async fn store_resend(state: &AppState, email: &str) -> Result<(), sqlx::Error> 
     };
 
     if let Some(user_id) = user_id {
-        issue_verification(&mut tx, user_id, email, public_url).await?;
+        match issue_verification(&mut tx, user_id, email, public_url).await {
+            Ok(()) => {}
+            Err(err) if already_handled(&err) => {
+                // The other request already mailed the link that wins.
+                tx.rollback().await?;
+                return Ok(());
+            }
+            Err(err) => return Err(err),
+        }
     }
 
     tx.commit().await

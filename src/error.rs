@@ -13,15 +13,15 @@ pub struct ErrorBody {
     pub error: ErrorDetail,
 }
 
-/// The stable code and developer-facing sentence a failed request answers
-/// with.
+/// The stable code and the sentence saying what failed.
 #[derive(Debug, serde::Serialize, ToSchema)]
 pub struct ErrorDetail {
     /// A stable code, such as `unauthorized`.
     pub code: String,
-    /// A sentence for a developer, not for an end user.
+    /// A sentence saying what failed, worded for the User when the request is
+    /// refused.
     pub message: String,
-    /// Guidance the User should read, such as how to choose a password.
+    /// The advice that goes with a refusal, such as how to choose a password.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable)]
     pub guidance: Option<String>,

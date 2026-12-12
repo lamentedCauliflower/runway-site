@@ -243,6 +243,79 @@ async fn resend_answers_the_same_for_known_unknown_and_verified_and_only_the_unv
     assert_eq!(status, StatusCode::OK, "the fresh link works");
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_resends_all_answer_the_same_and_leave_a_working_link() {
+    let env = fresh_env().await;
+    let api = Api::start(&env).await;
+    let email = "busy@example.com";
+
+    assert_eq!(
+        sign_up(&api, email, PASSWORD).await.status(),
+        StatusCode::ACCEPTED
+    );
+    api.mail().wait_for(email, Duration::from_secs(10)).await;
+
+    let mut resends = Vec::new();
+    for _ in 0..24 {
+        let url = api.url("/api/verify-email/resend");
+        resends.push(tokio::spawn(async move {
+            client()
+                .post(url)
+                .json(&json!({ "email": email }))
+                .send()
+                .await
+                .expect("POST /api/verify-email/resend")
+                .status()
+        }));
+    }
+    for resend in resends {
+        assert_eq!(
+            resend.await.expect("a resend task"),
+            StatusCode::ACCEPTED,
+            "an overlapping resend answers like the others"
+        );
+    }
+
+    // The link that is left is the one a User can still follow; its token is
+    // only in the mail, so match the stored hash against the captured mails.
+    let pool = pool(&env).await;
+    let stored: String = sqlx::query_scalar(
+        "SELECT encode(l.token_hash, 'hex')
+           FROM email_verification_link l
+           JOIN site_user u ON u.id = l.user_id
+          WHERE lower(u.email COLLATE \"C\") = lower($1::text COLLATE \"C\")",
+    )
+    .bind(email)
+    .fetch_one(&pool)
+    .await
+    .expect("read the link that is left");
+    pool.close().await;
+
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let token = loop {
+        if let Some(token) = api
+            .mail()
+            .to(email)
+            .await
+            .into_iter()
+            .map(|mail| verification_token(&mail.body))
+            .find(|token| hex::encode(Sha256::digest(token.as_bytes())) == stored)
+        {
+            break token;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the sink got no mail for the link that is left"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+
+    let (status, _) =
+        body(post_json(&api, "/api/verify-email", json!({ "token": token })).await).await;
+    assert_eq!(status, StatusCode::OK, "the leftover link still verifies");
+    assert!(verified(&env, email).await);
+}
+
 #[tokio::test]
 async fn an_expired_token_fails() {
     let env = fresh_env().await;
