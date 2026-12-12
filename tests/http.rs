@@ -4,18 +4,14 @@
 
 mod harness;
 
-use harness::{Api, fresh_env, migration_state, start_output};
+use harness::{Api, Process, client, fresh_env, migration_state, start_output};
 use reqwest::StatusCode;
 use serde_json::Value;
-
-fn client() -> reqwest::Client {
-    reqwest::Client::new()
-}
 
 #[tokio::test]
 async fn the_openapi_document_parses_without_sign_in() {
     let env = fresh_env().await;
-    let api = Api::start(&env, &[]).await;
+    let api = Api::start(&env).await;
 
     let response = client()
         .get(api.url("/api/openapi.json"))
@@ -38,7 +34,7 @@ async fn the_openapi_document_parses_without_sign_in() {
 #[tokio::test]
 async fn any_other_api_path_answers_401_with_a_json_error() {
     let env = fresh_env().await;
-    let api = Api::start(&env, &[]).await;
+    let api = Api::start(&env).await;
 
     for (method, path) in [("GET", "/api/images"), ("POST", "/api/sign-in")] {
         let response = client()
@@ -70,7 +66,7 @@ async fn any_other_api_path_answers_401_with_a_json_error() {
 #[tokio::test]
 async fn a_path_outside_api_is_not_served_by_the_backend() {
     let env = fresh_env().await;
-    let api = Api::start(&env, &[]).await;
+    let api = Api::start(&env).await;
 
     for path in ["/", "/feed", "/apiary"] {
         let response = client()
@@ -103,7 +99,7 @@ async fn a_setting_it_cannot_parse_exits_non_zero_and_names_it() {
 async fn migrations_apply_at_start_and_again_without_change() {
     let env = fresh_env().await;
 
-    let first = Api::start(&env, &[]).await;
+    let first = Process::start(&env).await;
     let first_status = first.sigterm().await;
     assert!(first_status.success(), "SIGTERM stops it cleanly");
     let before = migration_state(&env).await;
@@ -112,7 +108,7 @@ async fn migrations_apply_at_start_and_again_without_change() {
         "the first start applied every migration: {before}"
     );
 
-    let second = Api::start(&env, &[]).await;
+    let second = Process::start(&env).await;
     assert!(second.sigterm().await.success(), "the second stop is clean");
     let after = migration_state(&env).await;
     assert_eq!(before, after, "the second start changed no migration row");

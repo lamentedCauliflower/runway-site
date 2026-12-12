@@ -1,6 +1,7 @@
 //! The `runway-site` end-to-end harness: a fresh database on devenv's Postgres
-//! for each test, and the real binary started with its settings in the
-//! environment. A test asserts only through HTTP.
+//! for each test. The HTTP tests serve the API in the test process; the tests
+//! that prove a bad setting and SIGTERM run the real binary. A test asserts
+//! only through HTTP.
 //!
 //! Every test file shares this module, so a later ticket adds a file instead of
 //! editing another ticket's tests.
@@ -14,12 +15,20 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use reqwest::StatusCode;
 use sqlx::postgres::PgPoolOptions;
+use tokio::net::TcpListener;
 use tokio::process::{Child, Command};
+use tokio::sync::oneshot;
 use url::Url;
 
 /// The role devenv's Postgres creates, which owns the database and may create
 /// each test's own.
 const DATABASE_USER: &str = "runway_site";
+
+/// How long a start may take to answer before the test fails.
+const READY_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// How long one request may take before the test fails.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// A fresh database on devenv's Postgres, and the URL the backend reaches it
 /// by.
@@ -74,6 +83,18 @@ pub async fn migration_state(env: &TestEnv) -> String {
     state
 }
 
+/// One HTTP client for the test binary: it pools connections and gives up on a
+/// request that hangs, so a stuck server fails the test instead of wedging it.
+pub fn client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .timeout(REQUEST_TIMEOUT)
+            .build()
+            .expect("build the test HTTP client")
+    })
+}
+
 fn base_database_url() -> String {
     // DATABASE_URL is devenv's, and the same URL the schema harness uses;
     // RUNWAY_SITE_DATABASE_URL is the fallback when only the backend's setting
@@ -121,14 +142,68 @@ fn command(env: &TestEnv) -> Command {
     command
 }
 
+/// The API served in the test process, migrated at start on a fresh database.
 pub struct Api {
-    child: Child,
     pub base_url: String,
+    shutdown: Option<oneshot::Sender<()>>,
 }
 
 impl Api {
-    /// Start the real binary and wait until it answers its `OpenAPI` document.
-    pub async fn start(env: &TestEnv, envs: &[(&str, &str)]) -> Self {
+    /// Migrate the test's database, then serve the real router on a loopback
+    /// port.
+    pub async fn start(env: &TestEnv) -> Self {
+        let pool = PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&env.database_url)
+            .await
+            .expect("open the test database");
+        sqlx::migrate!()
+            .run(&pool)
+            .await
+            .expect("apply the embedded migrations");
+        pool.close().await;
+
+        let listener = TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .expect("a loopback listener");
+        let address = listener.local_addr().expect("the listener's address");
+        let (shutdown, stopped) = oneshot::channel();
+        tokio::spawn(async move {
+            axum::serve(listener, runway_site::router())
+                .with_graceful_shutdown(async move {
+                    let _ = stopped.await;
+                })
+                .await
+                .expect("serve the API");
+        });
+        Self {
+            base_url: format!("http://{address}"),
+            shutdown: Some(shutdown),
+        }
+    }
+
+    pub fn url(&self, path: &str) -> String {
+        format!("{}{path}", self.base_url)
+    }
+}
+
+impl Drop for Api {
+    fn drop(&mut self) {
+        // The server stops gracefully; the test end does not wait for it.
+        if let Some(shutdown) = self.shutdown.take() {
+            let _ = shutdown.send(());
+        }
+    }
+}
+
+/// The real binary, for the tests that prove start-up and stop behaviour.
+pub struct Process {
+    child: Child,
+}
+
+impl Process {
+    /// Start the binary and wait until it answers its `OpenAPI` document.
+    pub async fn start(env: &TestEnv) -> Self {
         let port = free_port();
         let base_url = format!("http://127.0.0.1:{port}");
         let mut command = command(env);
@@ -137,24 +212,20 @@ impl Api {
             .env("RUNWAY_SITE_PUBLIC_URL", &base_url)
             .stdout(Stdio::null())
             .stderr(Stdio::inherit());
-        for (name, value) in envs {
-            command.env(name, value);
-        }
         let mut child = command.spawn().expect("the runway-site binary starts");
 
-        let client = reqwest::Client::new();
-        let deadline = Instant::now() + Duration::from_secs(120);
+        let deadline = Instant::now() + READY_TIMEOUT;
         loop {
             if let Some(status) = child.try_wait().expect("the runway-site status") {
                 panic!("runway-site exited before it answered: {status}");
             }
-            let ready = client
+            let ready = client()
                 .get(format!("{base_url}/api/openapi.json"))
                 .send()
                 .await
                 .is_ok_and(|response| response.status() == StatusCode::OK);
             if ready {
-                return Self { child, base_url };
+                return Self { child };
             }
             assert!(
                 Instant::now() < deadline,
@@ -162,10 +233,6 @@ impl Api {
             );
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
-    }
-
-    pub fn url(&self, path: &str) -> String {
-        format!("{}{path}", self.base_url)
     }
 
     /// Stop with SIGTERM, which must exit 0.
@@ -181,7 +248,7 @@ impl Api {
     }
 }
 
-impl Drop for Api {
+impl Drop for Process {
     fn drop(&mut self) {
         let _ = self.child.start_kill();
     }
@@ -202,7 +269,7 @@ pub async fn start_output(env: &TestEnv, envs: &[(&str, &str)]) -> std::process:
         command.env(name, value);
     }
     let child = command.spawn().expect("the runway-site binary starts");
-    tokio::time::timeout(Duration::from_secs(120), child.wait_with_output())
+    tokio::time::timeout(READY_TIMEOUT, child.wait_with_output())
         .await
         .expect("runway-site exits before it serves")
         .expect("runway-site's output")
