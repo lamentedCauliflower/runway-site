@@ -2,11 +2,35 @@
 //! and names it.
 
 use std::net::SocketAddr;
+use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
 use axum::http::Uri;
 
+/// How the backend reaches the SMTP relay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SmtpTls {
+    /// Plain SMTP, for a relay on loopback or a test sink.
+    None,
+    /// SMTP that upgrades with STARTTLS.
+    StartTls,
+    /// SMTP wrapped in TLS from the first byte.
+    Implicit,
+}
+
+impl SmtpTls {
+    fn parse(value: &str) -> Result<Self> {
+        match value {
+            "none" => Ok(Self::None),
+            "starttls" => Ok(Self::StartTls),
+            "implicit" => Ok(Self::Implicit),
+            other => bail!("not a TLS mode (none, starttls or implicit): {other}"),
+        }
+    }
+}
+
 /// Everything `runway-site` needs from its environment.
+#[derive(Clone)]
 pub struct Settings {
     /// `RUNWAY_SITE_LISTEN`, where the API is served. Loopback by default.
     pub listen: SocketAddr,
@@ -16,6 +40,27 @@ pub struct Settings {
     pub database_url: String,
     /// `RUNWAY_SITE_LOG`, the log filter, which `main` parses before it serves.
     pub log: String,
+    /// `RUNWAY_SITE_SMTP_HOST`, the relay to send mail through.
+    pub smtp_host: String,
+    /// `RUNWAY_SITE_SMTP_PORT`.
+    pub smtp_port: u16,
+    /// `RUNWAY_SITE_SMTP_TLS`.
+    pub smtp_tls: SmtpTls,
+    /// `RUNWAY_SITE_SMTP_USER`, when the relay needs one.
+    pub smtp_user: Option<String>,
+    /// `RUNWAY_SITE_SMTP_PASSWORD_FILE`, a file holding the relay's password.
+    pub smtp_password_file: Option<PathBuf>,
+    /// `RUNWAY_SITE_SMTP_FROM`, the From address of every mail.
+    pub smtp_from: String,
+    /// `RUNWAY_SITE_ARGON2_MEMORY_KIB`, Argon2id's memory cost.
+    pub argon2_memory_kib: u32,
+    /// `RUNWAY_SITE_ARGON2_ITERATIONS`, Argon2id's time cost.
+    pub argon2_iterations: u32,
+    /// `RUNWAY_SITE_ARGON2_PARALLELISM`, Argon2id's parallelism.
+    pub argon2_parallelism: u32,
+    /// `RUNWAY_SITE_ARGON2_CONCURRENCY`, how many hashes may run at once, so
+    /// memory stays bounded.
+    pub argon2_concurrency: usize,
 }
 
 impl Settings {
@@ -26,18 +71,28 @@ impl Settings {
     /// parsed. `RUNWAY_SITE_LOG` is parsed by `main`, which exits non-zero and
     /// names it too.
     pub fn from_env() -> Result<Self> {
-        let log = or_default("RUNWAY_SITE_LOG", "info");
         Ok(Self {
             listen: address("RUNWAY_SITE_LISTEN", "127.0.0.1:8080")?,
             public_url: url("RUNWAY_SITE_PUBLIC_URL", "http://127.0.0.1:8080")?,
             database_url: required("RUNWAY_SITE_DATABASE_URL")?,
-            log,
+            log: or_default("RUNWAY_SITE_LOG", "info"),
+            smtp_host: or_default("RUNWAY_SITE_SMTP_HOST", "127.0.0.1"),
+            smtp_port: number("RUNWAY_SITE_SMTP_PORT", 25)?,
+            smtp_tls: SmtpTls::parse(&or_default("RUNWAY_SITE_SMTP_TLS", "none"))
+                .context("RUNWAY_SITE_SMTP_TLS is not a TLS mode")?,
+            smtp_user: optional("RUNWAY_SITE_SMTP_USER"),
+            smtp_password_file: optional("RUNWAY_SITE_SMTP_PASSWORD_FILE").map(PathBuf::from),
+            smtp_from: or_default("RUNWAY_SITE_SMTP_FROM", "runway-site <no-reply@localhost>"),
+            argon2_memory_kib: number("RUNWAY_SITE_ARGON2_MEMORY_KIB", 65_536)?,
+            argon2_iterations: number("RUNWAY_SITE_ARGON2_ITERATIONS", 3)?,
+            argon2_parallelism: number("RUNWAY_SITE_ARGON2_PARALLELISM", 4)?,
+            argon2_concurrency: number("RUNWAY_SITE_ARGON2_CONCURRENCY", 4)?,
         })
     }
 }
 
 // A manual `Debug`, because a derived one would print the database URL, which
-// may carry a password.
+// may carry a password, and the SMTP password file.
 impl std::fmt::Debug for Settings {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Settings")
@@ -45,6 +100,16 @@ impl std::fmt::Debug for Settings {
             .field("public_url", &self.public_url)
             .field("database_url", &"<redacted>")
             .field("log", &self.log)
+            .field("smtp_host", &self.smtp_host)
+            .field("smtp_port", &self.smtp_port)
+            .field("smtp_tls", &self.smtp_tls)
+            .field("smtp_user", &self.smtp_user)
+            .field("smtp_password_file", &self.smtp_password_file)
+            .field("smtp_from", &self.smtp_from)
+            .field("argon2_memory_kib", &self.argon2_memory_kib)
+            .field("argon2_iterations", &self.argon2_iterations)
+            .field("argon2_parallelism", &self.argon2_parallelism)
+            .field("argon2_concurrency", &self.argon2_concurrency)
             .finish()
     }
 }
@@ -53,8 +118,25 @@ fn required(name: &str) -> Result<String> {
     std::env::var(name).with_context(|| format!("missing required setting {name}"))
 }
 
+fn optional(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|value| !value.is_empty())
+}
+
 fn or_default(name: &str, default: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| default.to_string())
+}
+
+fn number<T>(name: &str, default: T) -> Result<T>
+where
+    T: std::str::FromStr,
+    T::Err: std::fmt::Display,
+{
+    let Some(value) = optional(name) else {
+        return Ok(default);
+    };
+    value
+        .parse()
+        .map_err(|err| anyhow::anyhow!("{name} is not a number: {value}: {err}"))
 }
 
 fn address(name: &str, default: &str) -> Result<SocketAddr> {

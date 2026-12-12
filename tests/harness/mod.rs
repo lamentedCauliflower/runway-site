@@ -12,16 +12,21 @@
 )]
 
 use std::process::{ExitStatus, Stdio};
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use reqwest::StatusCode;
+use runway_site::{AppState, Settings, SmtpTls};
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
 use tokio::process::{Child, Command};
 use tokio::sync::oneshot;
 use url::Url;
+
+pub mod mail;
+
+pub use mail::MailSink;
 
 /// How long a start may take to answer before the test fails.
 const READY_TIMEOUT: Duration = Duration::from_secs(120);
@@ -141,18 +146,21 @@ fn command(env: &TestEnv) -> Command {
     command
 }
 
-/// The API served in the test process, migrated at start on a fresh database.
+/// The API served in the test process, migrated at start on a fresh database,
+/// with an SMTP sink for the mail it sends.
 pub struct Api {
     pub base_url: String,
+    mail: MailSink,
+    state: Arc<AppState>,
     shutdown: Option<oneshot::Sender<()>>,
 }
 
 impl Api {
     /// Migrate the test's database, then serve the real router on a loopback
-    /// port.
+    /// port, sending mail to a sink the test reads.
     pub async fn start(env: &TestEnv) -> Self {
         let pool = PgPoolOptions::new()
-            .max_connections(1)
+            .max_connections(10)
             .connect(&env.database_url)
             .await
             .expect("open the test database");
@@ -160,15 +168,34 @@ impl Api {
             .run(&pool)
             .await
             .expect("apply the embedded migrations");
-        pool.close().await;
 
+        let mail = MailSink::start().await;
         let listener = TcpListener::bind(("127.0.0.1", 0))
             .await
             .expect("a loopback listener");
         let address = listener.local_addr().expect("the listener's address");
+        let base_url = format!("http://{address}");
+        let settings = Settings {
+            listen: address,
+            public_url: base_url.clone(),
+            database_url: env.database_url.clone(),
+            log: "info".to_string(),
+            smtp_host: "127.0.0.1".to_string(),
+            smtp_port: mail.port(),
+            smtp_tls: SmtpTls::None,
+            smtp_user: None,
+            smtp_password_file: None,
+            smtp_from: "runway-site <no-reply@runway.test>".to_string(),
+            argon2_memory_kib: 65_536,
+            argon2_iterations: 3,
+            argon2_parallelism: 4,
+            argon2_concurrency: 4,
+        };
+        let state = Arc::new(AppState::start(pool, settings).expect("the backend starts"));
         let (shutdown, stopped) = oneshot::channel();
+        let serving = Arc::clone(&state);
         tokio::spawn(async move {
-            axum::serve(listener, runway_site::router())
+            axum::serve(listener, runway_site::router(serving))
                 .with_graceful_shutdown(async move {
                     let _ = stopped.await;
                 })
@@ -176,13 +203,20 @@ impl Api {
                 .expect("serve the API");
         });
         Self {
-            base_url: format!("http://{address}"),
+            base_url,
+            mail,
+            state,
             shutdown: Some(shutdown),
         }
     }
 
     pub fn url(&self, path: &str) -> String {
         format!("{}{path}", self.base_url)
+    }
+
+    /// The sink this API's mail goes to.
+    pub fn mail(&self) -> &MailSink {
+        &self.mail
     }
 }
 
