@@ -1,6 +1,6 @@
 # Nothing is shown without sign-in
 
-firstVIEW is a paid archive, and the Operator's permission covers crawling it, not showing it to the public. So every page and every `/api` call except sign-up, sign-in, email verification and password reset needs a signed-in, Verified User. Sign-up is open to anyone. Opening the site to anonymous visitors later is a small change; taking it back once search engines and visitors have the pages is not.
+firstVIEW is a paid archive, and the Operator's permission covers crawling it, not showing it to the public. So every page and every `/api` call except sign-up, sign-in, email verification, password reset and the API's own OpenAPI description needs a signed-in, Verified User. Sign-up is open to anyone. Opening the site to anonymous visitors later is a small change; taking it back once search engines and visitors have the pages is not.
 
 ## Considered Options
 
