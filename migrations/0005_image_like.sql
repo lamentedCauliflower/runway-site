@@ -18,8 +18,11 @@
 --    LIMIT $4;
 --
 -- The first page passes ('infinity', 9223372036854775807) as the cursor, which
--- every Like is below. Removing a Like is one DELETE, which the primary key
--- serves:
+-- every Like is below except the one Like stamped 'infinity' of Image
+-- 9223372036854775807: it equals the cursor and no page returns it. The site
+-- writes liked_at from now() and runway's Image ids are far below the maximum,
+-- so no such Like exists; the paging test pages finite times only.
+-- Removing a Like is one DELETE, which the primary key serves:
 --
 --   DELETE FROM image_like WHERE user_id = $1 AND image_id = $2;
 --

@@ -229,18 +229,19 @@ END
 $$;
 
 -- The keyset query is served by image_like_user_id_liked_at_idx on a table
--- seeded for many Users, never by a sequential scan of image_like.
+-- seeded for many Users, never by a sequential scan of image_like. Each bulk
+-- User's Likes come in pairs sharing a liked_at, so the time alone does not
+-- order them: image_id DESC has to break the tie.
 INSERT INTO site_user (email, display_name, password_hash)
 SELECT 'bulk-' || g || '@example.com', 'Bulk ' || g, pg_temp.phc('bulk-' || g)
   FROM generate_series(1, 150) AS g;
 
 INSERT INTO image_like (user_id, image_id, liked_at)
 SELECT u.id, i,
-       timestamptz '2026-01-01 00:00:00+00' + make_interval(mins => i)
+       timestamptz '2026-01-01 00:00:00+00' + make_interval(mins => i / 2)
   FROM site_user AS u, generate_series(1, 400) AS i
  WHERE u.email LIKE 'bulk-%';
 
-ANALYZE site_user;
 ANALYZE image_like;
 
 DO $$
@@ -258,7 +259,8 @@ BEGIN
     RAISE EXCEPTION 'the keyset query sequential-scans a table of % rows: %',
       (SELECT count(*) FROM image_like), bulk_plan::text;
   END IF;
-  IF jsonb_path_exists(bulk_plan, '$.** ? (@."Node Type" == "Sort")') THEN
+  -- Sort and Incremental Sort both mean the index order is not the answer's.
+  IF jsonb_path_exists(bulk_plan, '$.** ? (@."Node Type" like_regex "Sort$")') THEN
     RAISE EXCEPTION 'the keyset query sorts instead of reading the index order: %',
       bulk_plan::text;
   END IF;
@@ -267,8 +269,10 @@ BEGIN
     RAISE EXCEPTION 'the keyset query does not use image_like_user_id_liked_at_idx: %',
       bulk_plan::text;
   END IF;
-  IF NOT (bulk_plan::text LIKE '%liked_at%') THEN
-    RAISE EXCEPTION 'the keyset query''s index condition names no time: %', bulk_plan::text;
+  IF NOT jsonb_path_exists(bulk_plan,
+         '$.** ? (@."Index Cond" like_regex "liked_at" && @."Index Cond" like_regex "image_id")') THEN
+    RAISE EXCEPTION 'the keyset query''s index condition does not name liked_at and image_id together: %',
+      bulk_plan::text;
   END IF;
 END
 $$;
