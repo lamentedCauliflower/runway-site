@@ -127,7 +127,7 @@ pub fn client_ip(peer: SocketAddr, headers: &HeaderMap, trusted: &[IpAddr]) -> I
 
 #[cfg(test)]
 mod tests {
-    use super::address_key;
+    use super::*;
 
     #[test]
     fn an_address_key_is_fixed_size_and_ignores_spelling() {
