@@ -1,0 +1,62 @@
+//! What every handler shares: the database pool, the settings, and the bound
+//! on concurrent password hashes.
+
+use std::sync::Arc;
+
+use anyhow::{Context, Result};
+use argon2::{Algorithm, Argon2, Params, Version};
+use sqlx::PgPool;
+use tokio::sync::Semaphore;
+use tokio::task::JoinHandle;
+
+use crate::mail::Mailer;
+use crate::settings::Settings;
+
+/// The backend's state, cloned by a handle into every request.
+pub struct AppState {
+    /// The Postgres pool.
+    pub pool: PgPool,
+    /// The settings the process started with.
+    pub settings: Arc<Settings>,
+    /// How many Argon2id hashes may run at once, so memory stays bounded.
+    pub hashing: Arc<Semaphore>,
+    /// The password hash's algorithm and cost, fixed at start.
+    pub argon2: Argon2<'static>,
+    mailer: JoinHandle<()>,
+}
+
+impl AppState {
+    /// Build the state and start the outbox sender.
+    ///
+    /// # Errors
+    /// Returns an error when the SMTP settings cannot be used.
+    pub fn start(pool: PgPool, settings: Settings) -> Result<Self> {
+        let params = Params::new(
+            settings.argon2_memory_kib,
+            settings.argon2_iterations,
+            settings.argon2_parallelism,
+            None,
+        )
+        .map_err(|err| {
+            anyhow::anyhow!("RUNWAY_SITE_ARGON2_* is not a valid Argon2id cost: {err}")
+        })?;
+        let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
+        let mailer = Mailer::new(pool.clone(), &settings)
+            .context("preparing the mail relay")?
+            .spawn();
+        let hashing = Arc::new(Semaphore::new(settings.argon2_concurrency.max(1)));
+        Ok(Self {
+            pool,
+            settings: Arc::new(settings),
+            hashing,
+            argon2,
+            mailer,
+        })
+    }
+}
+
+impl Drop for AppState {
+    fn drop(&mut self) {
+        self.mailer.abort();
+    }
+}

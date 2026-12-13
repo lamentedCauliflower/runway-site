@@ -2,20 +2,25 @@
 //! migrations, and serves the JSON API under `/api` until SIGTERM. The binary
 //! reads its settings and sets up the logs before it calls [`run`].
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
 
+mod accounts;
 mod app;
 mod error;
+mod mail;
 mod openapi;
 mod settings;
 mod shutdown;
+mod state;
 
 pub use app::router;
-pub use settings::Settings;
+pub use settings::{Settings, SmtpTls};
+pub use state::AppState;
 
 /// How long the backend waits for Postgres before it exits.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -24,7 +29,8 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 ///
 /// # Errors
 /// Returns an error, with the setting named where one applies, when Postgres
-/// cannot be reached, the migrations fail, or the listener cannot be bound.
+/// cannot be reached, the migrations fail, a setting cannot be turned into the
+/// mail relay or hash cost it names, or the listener cannot be bound.
 pub async fn run(settings: Settings) -> Result<()> {
     let mut shutdown = shutdown::install().context("installing the signal handler")?;
 
@@ -45,20 +51,21 @@ pub async fn run(settings: Settings) -> Result<()> {
         .await
         .context("applying the migrations")?;
 
-    let listener = TcpListener::bind(settings.listen)
+    let state = Arc::new(AppState::start(pool, settings).context("setting up the backend")?);
+    let listener = TcpListener::bind(state.settings.listen)
         .await
-        .with_context(|| format!("binding RUNWAY_SITE_LISTEN {}", settings.listen))?;
+        .with_context(|| format!("binding RUNWAY_SITE_LISTEN {}", state.settings.listen))?;
     let address = listener
         .local_addr()
         .context("reading the address RUNWAY_SITE_LISTEN bound")?;
     tracing::info!(
         step = "ready",
         listen = %address,
-        public_url = settings.public_url,
+        public_url = state.settings.public_url,
         "runway-site is serving"
     );
 
-    axum::serve(listener, router())
+    axum::serve(listener, router(state))
         .with_graceful_shutdown(async move { shutdown.wait().await })
         .await
         .context("serving the API")?;
