@@ -6,7 +6,7 @@ mod harness;
 
 use harness::catalogue::{FakeCatalogue, image};
 use harness::{
-    Api, SignedInUser, TestEnv, api_with_catalogue, fresh_env, sign_up_verify_sign_in,
+    Api, SignedInUser, TestEnv, api_with_catalogue, client, fresh_env, sign_up_verify_sign_in,
     signed_in_user,
 };
 use reqwest::StatusCode;
@@ -204,4 +204,25 @@ async fn likes_are_per_user_and_a_malformed_cursor_is_400() {
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     let body: Value = response.json().await.expect("a JSON error body");
     assert_eq!(body["error"]["code"], "invalid_cursor");
+}
+
+#[tokio::test]
+async fn the_openapi_description_names_liking_and_the_likes_list() {
+    let env = fresh_env().await;
+    let catalogue = FakeCatalogue::start().await;
+    let api = api_with_catalogue(&env, &catalogue).await;
+
+    let response = client()
+        .get(api.url("/api/openapi.json"))
+        .send()
+        .await
+        .expect("GET /api/openapi.json");
+    let document: Value = response.json().await.expect("the document");
+    let like = &document["paths"]["/api/images/{id}/like"];
+    assert!(like["put"].is_object(), "PUT a Like is described");
+    assert!(like["delete"].is_object(), "DELETE a Like is described");
+    assert!(
+        document["paths"]["/api/likes"]["get"].is_object(),
+        "GET the Likes list is described"
+    );
 }
