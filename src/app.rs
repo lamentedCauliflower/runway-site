@@ -55,6 +55,7 @@ pub fn router(state: Arc<AppState>) -> Router {
             put(boards::save_image).delete(boards::unsave_image),
         )
         .route("/cities", get(catalogue::cities))
+        .route("/seasons", get(catalogue::seasons))
         .route("/designers", get(catalogue::designers))
         .route("/designers/{id}", get(catalogue::designer))
         .route("/me/email", post(accounts::request_email_change))

@@ -86,12 +86,15 @@ pub struct CollectionDetail {
     pub gender: String,
     /// The City it was shown in, or `null` when the catalogue does not know.
     pub city: Option<CityItem>,
+    /// The Image that stands for the Collection, or `null` when it has no
+    /// visible Image.
+    #[schema(required = true)]
+    pub cover: Option<ImageItem>,
     /// The Image Collections of it and of the Collections merged into it.
     pub image_collections: Vec<ImageCollectionItem>,
 }
 
-/// A Collection, in an Image item or a Designer's page, which carries no
-/// Cover.
+/// A Collection, in an Image item, which carries no Cover.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct CollectionItem {
     /// The Collection's id, which a merged id resolves to.
@@ -108,8 +111,28 @@ pub struct CollectionItem {
     pub city: Option<CityItem>,
 }
 
-/// One Designer in a list, such as an Image's Collection or the Designer
-/// index.
+/// A Collection in a Designer's page, with its Cover.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct CollectionWithCover {
+    /// The Collection's id, which a merged id resolves to.
+    pub id: i64,
+    /// Its Designer.
+    pub designer: DesignerItem,
+    /// Its Season.
+    pub season: SeasonItem,
+    /// Its Category, such as `ready_to_wear`.
+    pub category: String,
+    /// Its Gender: `women` or `men`.
+    pub gender: String,
+    /// The City it was shown in, or `null` when the catalogue does not know.
+    pub city: Option<CityItem>,
+    /// The Image that stands for the Collection, or `null` when it has no
+    /// visible Image.
+    #[schema(required = true)]
+    pub cover: Option<ImageItem>,
+}
+
+/// One Designer in a list, such as an Image's Collection.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct DesignerItem {
     /// The database id, which a merged Designer's id resolves to.
@@ -118,11 +141,24 @@ pub struct DesignerItem {
     pub name: String,
 }
 
+/// One Designer in a list, with its Cover.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct DesignerWithCover {
+    /// The database id, which a merged Designer's id resolves to.
+    pub id: i64,
+    /// The Designer's name as the catalogue stores it.
+    pub name: String,
+    /// The Image that stands for the Designer, or `null` when it has no
+    /// visible Collection with one.
+    #[schema(required = true)]
+    pub cover: Option<ImageItem>,
+}
+
 /// A page of Designers and where to continue.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct DesignerList {
     /// The page's Designers, in the Catalogue API's order.
-    pub items: Vec<DesignerItem>,
+    pub items: Vec<DesignerWithCover>,
     /// The Catalogue API's opaque cursor of the next page, or `null` on the
     /// last page.
     pub next_cursor: Option<String>,
@@ -135,8 +171,12 @@ pub struct DesignerDetail {
     pub id: i64,
     /// The Designer's name as the catalogue stores it.
     pub name: String,
+    /// The Image that stands for the Designer, or `null` when it has no
+    /// visible Collection with one.
+    #[schema(required = true)]
+    pub cover: Option<ImageItem>,
     /// The visible Collections, newest Season first.
-    pub collections: Vec<CollectionItem>,
+    pub collections: Vec<CollectionWithCover>,
 }
 
 /// The Designer index's query: the search text and the Catalogue API's cursor.
@@ -207,6 +247,15 @@ pub struct CityList {
     /// The Cities, in name order.
     pub items: Vec<CityItem>,
     /// Always `null`: the Cities are never paged.
+    pub next_cursor: Option<String>,
+}
+
+/// Every Season that has a visible Collection, so a UI can offer the filter.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct SeasonList {
+    /// The Seasons, newest first.
+    pub items: Vec<SeasonItem>,
+    /// Always `null`: the Seasons are never paged.
     pub next_cursor: Option<String>,
 }
 
@@ -552,10 +601,12 @@ pub async fn images(
 }
 
 /// The A to Z Designer index, or the Designers closest to `q`, paged by the
-/// Catalogue API's cursor.
+/// Catalogue API's cursor. Each Designer's Cover carries the signed-in User's
+/// marks.
 ///
 /// # Errors
-/// Returns 502 when the Catalogue API fails and 504 when it times out.
+/// Returns 502 when the Catalogue API fails, 504 when it times out, and 500
+/// when the database fails.
 #[utoipa::path(
     get,
     path = "/api/designers",
@@ -567,12 +618,14 @@ pub async fn images(
         (status = 200, description = "A page of Designers", body = DesignerList),
         (status = 401, description = "No live session", body = ErrorBody),
         (status = 502, description = "The Catalogue API failed", body = ErrorBody),
-        (status = 504, description = "The Catalogue API timed out", body = ErrorBody)
+        (status = 504, description = "The Catalogue API timed out", body = ErrorBody),
+        (status = 500, description = "The request failed", body = ErrorBody)
     ),
     security(("session" = []))
 )]
 pub async fn designers(
     State(state): State<Arc<AppState>>,
+    Extension(session): Extension<SessionUser>,
     Query(query): Query<DesignerQuery>,
 ) -> Response {
     let mut params = Vec::new();
@@ -582,22 +635,32 @@ pub async fn designers(
     if let Some(cursor) = query.cursor {
         params.push(("cursor", cursor));
     }
-    match state
-        .catalogue
-        .get::<DesignerList>("/v1/designers", &params)
-        .await
+    let mut page: DesignerList = match state.catalogue.get("/v1/designers", &params).await {
+        Ok(page) => page,
+        Err(err) => return failed(err),
+    };
+    if let Err(err) = mark_covers(
+        &state,
+        session.user_id,
+        page.items
+            .iter_mut()
+            .filter_map(|designer| designer.cover.as_mut()),
+    )
+    .await
     {
-        Ok(page) => Json(page).into_response(),
-        Err(err) => failed(err),
+        tracing::error!(error = %err, "marking the Designer index's Covers");
+        return error::internal();
     }
+    Json(page).into_response()
 }
 
 /// One Designer with its Collections, newest Season first. A merged id answers
-/// with its survivor; an unknown or Hidden one is 404.
+/// with its survivor; an unknown or Hidden one is 404. Its Cover and its
+/// Collections' Covers carry the signed-in User's marks.
 ///
 /// # Errors
 /// Returns 404 when the Catalogue API does not know the Designer, 502 when it
-/// fails and 504 when it times out.
+/// fails, 504 when it times out, and 500 when the database fails.
 #[utoipa::path(
     get,
     path = "/api/designers/{id}",
@@ -609,24 +672,45 @@ pub async fn designers(
         (status = 401, description = "No live session", body = ErrorBody),
         (status = 404, description = "The Designer is unknown or Hidden", body = ErrorBody),
         (status = 502, description = "The Catalogue API failed", body = ErrorBody),
-        (status = 504, description = "The Catalogue API timed out", body = ErrorBody)
+        (status = 504, description = "The Catalogue API timed out", body = ErrorBody),
+        (status = 500, description = "The request failed", body = ErrorBody)
     ),
     security(("session" = []))
 )]
-pub async fn designer(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+pub async fn designer(
+    State(state): State<Arc<AppState>>,
+    Extension(session): Extension<SessionUser>,
+    Path(id): Path<String>,
+) -> Response {
     // Parsing here keeps a path from reaching another Catalogue API endpoint.
     let Ok(id) = id.parse::<i64>() else {
         return unknown_designer();
     };
-    match state
+    let mut detail: DesignerDetail = match state
         .catalogue
-        .get::<DesignerDetail>(&format!("/v1/designers/{id}"), &[])
+        .get(&format!("/v1/designers/{id}"), &[])
         .await
     {
-        Ok(detail) => Json(detail).into_response(),
-        Err(CatalogueError::Failure(StatusCode::NOT_FOUND)) => unknown_designer(),
-        Err(err) => failed(err),
+        Ok(detail) => detail,
+        Err(CatalogueError::Failure(StatusCode::NOT_FOUND)) => return unknown_designer(),
+        Err(err) => return failed(err),
+    };
+    if let Err(err) = mark_covers(
+        &state,
+        session.user_id,
+        detail.cover.iter_mut().chain(
+            detail
+                .collections
+                .iter_mut()
+                .filter_map(|item| item.cover.as_mut()),
+        ),
+    )
+    .await
+    {
+        tracing::error!(error = %err, "marking a Designer page's Covers");
+        return error::internal();
     }
+    Json(detail).into_response()
 }
 
 fn unknown_designer() -> Response {
@@ -659,11 +743,34 @@ pub async fn cities(State(state): State<Arc<AppState>>) -> Response {
     }
 }
 
-/// A Collection with its Image Collections.
+/// The Season filter's values, newest first, from the Catalogue API.
+///
+/// # Errors
+/// Returns 502 when the Catalogue API fails and 504 when it times out.
+#[utoipa::path(
+    get,
+    path = "/api/seasons",
+    responses(
+        (status = 200, description = "Every Season that has a visible Collection, newest first", body = SeasonList),
+        (status = 401, description = "No live session", body = ErrorBody),
+        (status = 502, description = "The Catalogue API failed", body = ErrorBody),
+        (status = 504, description = "The Catalogue API timed out", body = ErrorBody)
+    ),
+    security(("session" = []))
+)]
+pub async fn seasons(State(state): State<Arc<AppState>>) -> Response {
+    match state.catalogue.get::<SeasonList>("/v1/seasons", &[]).await {
+        Ok(seasons) => Json(seasons).into_response(),
+        Err(err) => failed(err),
+    }
+}
+
+/// A Collection with its Image Collections. Its Cover carries the signed-in
+/// User's marks.
 ///
 /// # Errors
 /// Returns 404 when the Catalogue API knows no visible Collection, 502 when it
-/// fails and 504 when it times out.
+/// fails, 504 when it times out, and 500 when the database fails.
 #[utoipa::path(
     get,
     path = "/api/collections/{id}",
@@ -675,22 +782,32 @@ pub async fn cities(State(state): State<Arc<AppState>>) -> Response {
         (status = 401, description = "No live session", body = ErrorBody),
         (status = 404, description = "No visible Collection with that id", body = ErrorBody),
         (status = 502, description = "The Catalogue API failed", body = ErrorBody),
-        (status = 504, description = "The Catalogue API timed out", body = ErrorBody)
+        (status = 504, description = "The Catalogue API timed out", body = ErrorBody),
+        (status = 500, description = "The request failed", body = ErrorBody)
     ),
     security(("session" = []))
 )]
-pub async fn collection(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+pub async fn collection(
+    State(state): State<Arc<AppState>>,
+    Extension(session): Extension<SessionUser>,
+    Path(id): Path<String>,
+) -> Response {
     let Some(id) = catalogue_id(&id) else {
         return not_found();
     };
-    match state
+    let mut collection: CollectionDetail = match state
         .catalogue
-        .get::<CollectionDetail>(&format!("/v1/collections/{id}"), &[])
+        .get(&format!("/v1/collections/{id}"), &[])
         .await
     {
-        Ok(collection) => Json(collection).into_response(),
-        Err(err) => page_failed(err),
+        Ok(collection) => collection,
+        Err(err) => return page_failed(err),
+    };
+    if let Err(err) = mark_covers(&state, session.user_id, collection.cover.iter_mut()).await {
+        tracing::error!(error = %err, "marking a Collection's Cover");
+        return error::internal();
     }
+    Json(collection).into_response()
 }
 
 /// An Image Collection's Images in show order, paged.
@@ -1081,10 +1198,21 @@ pub(crate) fn page_limit(value: Option<&str>) -> Result<i64, Response> {
 /// Adds each Image's Like and Board ids from one query over `image_like` and
 /// `save`.
 async fn mark(state: &AppState, user_id: i64, items: &mut [ImageItem]) -> Result<(), sqlx::Error> {
-    if items.is_empty() {
+    mark_covers(state, user_id, items.iter_mut()).await
+}
+
+/// Adds the Like and Board ids of each Cover Image from one query, so a page's
+/// Images and Covers are marked together.
+async fn mark_covers<'a>(
+    state: &AppState,
+    user_id: i64,
+    covers: impl IntoIterator<Item = &'a mut ImageItem>,
+) -> Result<(), sqlx::Error> {
+    let covers: Vec<&mut ImageItem> = covers.into_iter().collect();
+    if covers.is_empty() {
         return Ok(());
     }
-    let ids: Vec<i64> = items.iter().map(|item| item.id).collect();
+    let ids: Vec<i64> = covers.iter().map(|item| item.id).collect();
     let rows: Vec<(i64, bool, Vec<i64>)> = sqlx::query_as(
         "SELECT ids.image_id,
                 coalesce(ids.image_id = ANY(liked.liked_ids), false) AS liked,
@@ -1118,7 +1246,7 @@ async fn mark(state: &AppState, user_id: i64, items: &mut [ImageItem]) -> Result
         .into_iter()
         .map(|(id, liked, board_ids)| (id, (liked, board_ids)))
         .collect();
-    for item in items {
+    for item in covers {
         if let Some((liked, board_ids)) = marks.get(&item.id) {
             item.liked = *liked;
             item.board_ids.clone_from(board_ids);
