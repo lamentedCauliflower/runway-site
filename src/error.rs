@@ -60,7 +60,8 @@ pub fn internal() -> Response {
     )
 }
 
-/// Every `/api` path except the `OpenAPI` document, until sign-in arrives.
+/// The refusal for every `/api` path but the public ones: the `OpenAPI`
+/// document, sign-up, verification and sign-in.
 pub fn unauthorized() -> Response {
     fail(
         StatusCode::UNAUTHORIZED,

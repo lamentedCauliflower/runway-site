@@ -1,6 +1,7 @@
-//! The walking skeleton's HTTP seam: the `OpenAPI` document is public, every
-//! other `/api` path is 401 with a JSON error, and paths outside `/api` are not
-//! the backend's. Also the start-up settings and migrations.
+//! The walking skeleton's HTTP seam: the `OpenAPI` document and the account
+//! paths are public, every other `/api` path is 401 with a JSON error, and paths
+//! outside `/api` are not the backend's. Also the start-up settings and
+//! migrations.
 
 mod harness;
 
@@ -40,7 +41,8 @@ async fn any_other_api_path_answers_401_with_a_json_error() {
         ("GET", "/api"),
         ("GET", "/api/"),
         ("GET", "/api/images"),
-        ("POST", "/api/sign-in"),
+        ("GET", "/api/me"),
+        ("POST", "/api/sign-out"),
     ] {
         let response = client()
             .request(method.parse().expect("an HTTP method"), api.url(path))
