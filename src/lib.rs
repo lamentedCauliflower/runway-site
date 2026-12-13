@@ -14,6 +14,7 @@ mod app;
 mod error;
 mod mail;
 mod openapi;
+pub mod passwords;
 mod settings;
 mod shutdown;
 mod state;
