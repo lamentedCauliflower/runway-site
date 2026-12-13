@@ -124,3 +124,36 @@ async fn the_likes_list_is_newest_first_and_pages_by_cursor() {
     assert_eq!(image_ids(&third), vec![1]);
     assert!(third["next_cursor"].is_null(), "the last page ends");
 }
+
+#[tokio::test]
+async fn a_missing_image_is_left_out_but_its_like_keeps_the_cursor_going() {
+    let env = fresh_env().await;
+    let catalogue = FakeCatalogue::start().await;
+    catalogue.set_images(vec![image(1), image(3)]);
+    let api = api_with_catalogue(&env, &catalogue).await;
+    let user = signed_in_user(&api).await;
+
+    let pool = pool(&env).await;
+    let id = user_id(&pool, &user.email).await;
+    for (image, liked_at) in [
+        (1, "2026-01-01 09:00:00+00"),
+        (2, "2026-01-02 09:00:00+00"),
+        (3, "2026-01-03 09:00:00+00"),
+    ] {
+        like_at(&pool, id, image, liked_at).await;
+    }
+    pool.close().await;
+
+    let first = get_likes(&user, &api, "?limit=2").await;
+    assert_eq!(image_ids(&first), vec![3], "the missing Image is left out");
+    let cursor = first["next_cursor"]
+        .as_str()
+        .expect("the missing row still gives a cursor");
+
+    let second = get_likes(&user, &api, &format!("?limit=2&cursor={cursor}")).await;
+    assert_eq!(image_ids(&second), vec![1], "the next page continues past it");
+
+    catalogue.set_images(vec![image(1), image(2), image(3)]);
+    let back = get_likes(&user, &api, "?limit=100").await;
+    assert_eq!(image_ids(&back), vec![3, 2, 1], "the unhidden Image is back");
+}
