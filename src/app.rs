@@ -32,6 +32,12 @@ pub fn router(state: Arc<AppState>) -> Router {
         )
         .route("/me/password", put(me::change_password))
         .route("/images", get(catalogue::images))
+        .route("/images/{id}", get(catalogue::image))
+        .route(
+            "/image-collections/{id}/images",
+            get(catalogue::image_collection_images),
+        )
+        .route("/collections/{id}", get(catalogue::collection))
         .route(
             "/images/{id}/like",
             put(catalogue::like_image).delete(catalogue::unlike_image),

@@ -6,11 +6,12 @@
 mod harness;
 
 use harness::catalogue::{FakeCatalogue, KEY, image, params};
-use harness::{Api, SignedInUser, TestEnv, api_with_catalogue, client, fresh_env, signed_in_user};
+use harness::{
+    Api, SignedInUser, api_with_catalogue, board, client, fresh_env, like, pool, save,
+    signed_in_user, user_id,
+};
 use reqwest::StatusCode;
 use serde_json::Value;
-use sqlx::PgPool;
-use sqlx::postgres::PgPoolOptions;
 
 async fn feed(user: &SignedInUser, api: &Api, query: &str) -> Value {
     let response = user
@@ -21,49 +22,6 @@ async fn feed(user: &SignedInUser, api: &Api, query: &str) -> Value {
         .expect("GET /api/images");
     assert_eq!(response.status(), StatusCode::OK, "GET /api/images{query}");
     response.json().await.expect("the Feed's JSON")
-}
-
-async fn pool(env: &TestEnv) -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(1)
-        .connect(&env.database_url)
-        .await
-        .expect("open the test database")
-}
-
-async fn user_id(pool: &PgPool, email: &str) -> i64 {
-    sqlx::query_scalar("SELECT id FROM site_user WHERE email = $1")
-        .bind(email)
-        .fetch_one(pool)
-        .await
-        .expect("the User's id")
-}
-
-async fn like(pool: &PgPool, user: i64, image: i64) {
-    sqlx::query("INSERT INTO image_like (user_id, image_id) VALUES ($1, $2)")
-        .bind(user)
-        .bind(image)
-        .execute(pool)
-        .await
-        .expect("seed a Like");
-}
-
-async fn save(pool: &PgPool, board: i64, image: i64) {
-    sqlx::query("INSERT INTO save (board_id, image_id) VALUES ($1, $2)")
-        .bind(board)
-        .bind(image)
-        .execute(pool)
-        .await
-        .expect("seed a Save");
-}
-
-async fn board(pool: &PgPool, user: i64, name: &str) -> i64 {
-    sqlx::query_scalar("INSERT INTO board (user_id, name) VALUES ($1, $2) RETURNING id")
-        .bind(user)
-        .bind(name)
-        .fetch_one(pool)
-        .await
-        .expect("seed a Board")
 }
 
 #[tokio::test]

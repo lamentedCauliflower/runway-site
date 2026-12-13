@@ -10,8 +10,8 @@ use crate::accounts::{
     VerifyEmailRequest,
 };
 use crate::catalogue::{
-    CityItem, CityList, CollectionItem, DesignerItem, ImageCollectionItem, ImageItem, ImageList,
-    ImageRendition, ImageRenditions, SeasonItem,
+    CityItem, CityList, CollectionDetail, CollectionItem, DesignerItem, ImageCollectionItem,
+    ImageItem, ImageList, ImageRendition, ImageRenditions, SeasonItem,
 };
 use crate::error::{ErrorBody, ErrorDetail};
 use crate::me::{ChangePasswordRequest, DeleteAccountRequest, DisplayNameRequest};
@@ -38,6 +38,9 @@ use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
         crate::me::change_password,
         crate::me::delete_account,
         crate::catalogue::images,
+        crate::catalogue::image,
+        crate::catalogue::image_collection_images,
+        crate::catalogue::collection,
         crate::catalogue::like_image,
         crate::catalogue::unlike_image,
         crate::catalogue::likes,
@@ -64,6 +67,7 @@ use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
         ImageItem,
         ImageList,
         ImageCollectionItem,
+        CollectionDetail,
         CollectionItem,
         DesignerItem,
         SeasonItem,
