@@ -31,12 +31,7 @@ async fn create_board(user: &SignedInUser, api: &Api, name: &str) -> Value {
     response.json().await.expect("the Board's JSON")
 }
 
-async fn rename_board(
-    user: &SignedInUser,
-    api: &Api,
-    id: i64,
-    name: &str,
-) -> reqwest::Response {
+async fn rename_board(user: &SignedInUser, api: &Api, id: i64, name: &str) -> reqwest::Response {
     user.client
         .patch(api.url(&format!("/api/boards/{id}")))
         .json(&json!({ "name": name }))
@@ -125,7 +120,10 @@ async fn a_board_is_created_renamed_and_deleted() {
     assert_eq!(renamed["id"], id, "a rename keeps the Board's id");
     assert_eq!(renamed["name"], "Denim");
 
-    assert_eq!(image_ids(&saves(&user, &api, id, "").await), Vec::<i64>::new());
+    assert_eq!(
+        image_ids(&saves(&user, &api, id, "").await),
+        Vec::<i64>::new()
+    );
 
     let response = user
         .client
@@ -263,7 +261,10 @@ async fn an_image_is_saved_to_two_boards_and_removed_from_one() {
             "removing an absent Save is fine"
         );
     }
-    assert_eq!(image_ids(&saves(&user, &api, linen, "").await), Vec::<i64>::new());
+    assert_eq!(
+        image_ids(&saves(&user, &api, linen, "").await),
+        Vec::<i64>::new()
+    );
     assert_eq!(image_ids(&saves(&user, &api, denim, "").await), vec![1]);
 
     let response = user
@@ -337,16 +338,22 @@ async fn another_users_board_is_404_on_every_call() {
     let catalogue = FakeCatalogue::start().await;
     let api = api_with_catalogue(&env, &catalogue).await;
     let ada = signed_in_user(&api).await;
-    let grace =
-        sign_up_verify_sign_in(&api, "grace@example.com", "Grace", "correct horse battery staple")
-            .await;
+    let grace = sign_up_verify_sign_in(
+        &api,
+        "grace@example.com",
+        "Grace",
+        "correct horse battery staple",
+    )
+    .await;
 
     let grace_board = create_board(&grace, &api, "Grace's Board").await["id"]
         .as_i64()
         .expect("the Board's id");
 
     assert_eq!(
-        rename_board(&ada, &api, grace_board, "Mine now").await.status(),
+        rename_board(&ada, &api, grace_board, "Mine now")
+            .await
+            .status(),
         StatusCode::NOT_FOUND
     );
     let response = ada
@@ -367,6 +374,20 @@ async fn another_users_board_is_404_on_every_call() {
         save(&ada, &api, grace_board, 1).await.status(),
         StatusCode::NOT_FOUND
     );
+    assert_eq!(
+        save(&ada, &api, grace_board, 0).await.status(),
+        StatusCode::NOT_FOUND,
+        "a Board that is not the User's is not even asked about the Image"
+    );
+    let response = ada
+        .client
+        .get(api.url(&format!(
+            "/api/boards/{grace_board}/saves?cursor=not-a-cursor"
+        )))
+        .send()
+        .await
+        .expect("GET another User's Board's Saves with a bad cursor");
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
     assert_eq!(
         unsave(&ada, &api, grace_board, 1).await.status(),
         StatusCode::NOT_FOUND

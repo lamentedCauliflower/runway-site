@@ -83,13 +83,12 @@ pub async fn create_board(
     let Some(name) = valid_board_name(&request.name) else {
         return invalid_name();
     };
-    let made: Result<(i64, String), sqlx::Error> = sqlx::query_as(
-        "INSERT INTO board (user_id, name) VALUES ($1, $2) RETURNING id, name",
-    )
-    .bind(session.user_id)
-    .bind(&name)
-    .fetch_one(&state.pool)
-    .await;
+    let made: Result<(i64, String), sqlx::Error> =
+        sqlx::query_as("INSERT INTO board (user_id, name) VALUES ($1, $2) RETURNING id, name")
+            .bind(session.user_id)
+            .bind(&name)
+            .fetch_one(&state.pool)
+            .await;
     match made {
         Ok((id, name)) => (StatusCode::CREATED, Json(BoardItem { id, name })).into_response(),
         Err(err) if is_name_taken(&err) => name_taken(),
@@ -208,13 +207,13 @@ pub async fn save_image(
     Extension(session): Extension<SessionUser>,
     Path((id, image_id)): Path<(i64, i64)>,
 ) -> Response {
-    if let Err(response) = positive_image_id(image_id) {
-        return response;
-    }
     match owned(&state, session.user_id, id).await {
         Ok(true) => {}
         Ok(false) => return not_found(),
         Err(err) => return internal(&err, "reading a Board"),
+    }
+    if let Err(response) = positive_image_id(image_id) {
+        return response;
     }
     let saved = sqlx::query(
         "INSERT INTO save (board_id, image_id) VALUES ($1, $2)
@@ -306,6 +305,11 @@ pub async fn board_saves(
     Path(id): Path<i64>,
     Query(query): Query<ImagePageQuery>,
 ) -> Response {
+    match owned(&state, session.user_id, id).await {
+        Ok(true) => {}
+        Ok(false) => return not_found(),
+        Err(err) => return internal(&err, "reading a Board"),
+    }
     let limit = match page_limit(query.limit.as_deref()) {
         Ok(limit) => limit,
         Err(response) => return response,
@@ -317,11 +321,6 @@ pub async fn board_saves(
         },
         None => None,
     };
-    match owned(&state, session.user_id, id).await {
-        Ok(true) => {}
-        Ok(false) => return not_found(),
-        Err(err) => return internal(&err, "reading a Board"),
-    }
     match marked_page(
         &state,
         session.user_id,
@@ -376,11 +375,7 @@ fn name_taken() -> Response {
 }
 
 fn not_found() -> Response {
-    error::fail(
-        StatusCode::NOT_FOUND,
-        "not_found",
-        "no such Board of yours",
-    )
+    error::fail(StatusCode::NOT_FOUND, "not_found", "no such Board of yours")
 }
 
 fn internal(err: &sqlx::Error, doing: &str) -> Response {
