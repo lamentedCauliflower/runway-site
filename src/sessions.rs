@@ -49,13 +49,6 @@ pub struct SessionUser {
     pub(crate) user_id: i64,
 }
 
-impl SessionUser {
-    /// The signed-in User's id.
-    pub fn user_id(self) -> i64 {
-        self.user_id
-    }
-}
-
 /// Signs a Verified User in and sets the session cookie.
 ///
 /// # Errors

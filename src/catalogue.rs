@@ -211,13 +211,17 @@ pub struct CatalogueClient {
     key: Option<String>,
 }
 
+// The key must never reach a log.
+fn redacted(key: Option<&str>) -> Option<&'static str> {
+    key.map(|_| "<redacted>")
+}
+
 impl std::fmt::Debug for CatalogueClient {
-    // The key must never reach a log.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("CatalogueClient")
             .field("http", &self.http)
             .field("base_url", &self.base_url)
-            .field("key", &self.key.as_ref().map(|_| "<redacted>"))
+            .field("key", &redacted(self.key.as_deref()))
             .finish()
     }
 }
@@ -335,8 +339,9 @@ fn failed(err: CatalogueError) -> Response {
 /// filters, with the signed-in User's marks.
 ///
 /// # Errors
-/// Returns 400 for an order or cursor it cannot read, 502 when the Catalogue
-/// API fails, 504 when it times out, and 500 when the database fails.
+/// Returns 400 for an order, cursor or id filter it cannot read, 502 when the
+/// Catalogue API fails, 504 when it times out, and 500 when the database
+/// fails.
 #[utoipa::path(
     get,
     path = "/api/images",
@@ -351,7 +356,7 @@ fn failed(err: CatalogueError) -> Response {
     ),
     responses(
         (status = 200, description = "A page of the Feed", body = ImageList),
-        (status = 400, description = "The order or cursor cannot be read", body = ErrorBody),
+        (status = 400, description = "The order, cursor or id filter cannot be read", body = ErrorBody),
         (status = 401, description = "No live session", body = ErrorBody),
         (status = 502, description = "The Catalogue API failed", body = ErrorBody),
         (status = 504, description = "The Catalogue API timed out", body = ErrorBody),
@@ -374,6 +379,14 @@ pub async fn images(
             Err(response) => return response,
         },
         None => None,
+    };
+    let designer = match id_filter("designer", query.designer.as_deref()) {
+        Ok(designer) => designer,
+        Err(response) => return response,
+    };
+    let city = match id_filter("city", query.city.as_deref()) {
+        Ok(city) => city,
+        Err(response) => return response,
     };
     let seed = match order {
         Order::Shuffle => {
@@ -398,10 +411,10 @@ pub async fn images(
         params.push(("cursor", cursor));
     }
     for (name, value) in [
-        ("designer", query.designer),
+        ("designer", designer.map(|id| id.to_string())),
         ("category", query.category),
         ("gender", query.gender),
-        ("city", query.city),
+        ("city", city.map(|id| id.to_string())),
     ] {
         if let Some(value) = value {
             params.push((name, value));
@@ -417,7 +430,7 @@ pub async fn images(
         Err(err) => return failed(err),
     };
     let mut page = page;
-    match mark(&state, session.user_id(), &mut page.items).await {
+    match mark(&state, session.user_id, &mut page.items).await {
         Ok(()) => {}
         Err(err) => {
             tracing::error!(error = %err, "marking the Feed's Images");
@@ -436,8 +449,7 @@ pub async fn images(
 /// The City filter's values, from the Catalogue API.
 ///
 /// # Errors
-/// Returns 502 when the Catalogue API fails, 504 when it times out, and 500
-/// when the database fails.
+/// Returns 502 when the Catalogue API fails and 504 when it times out.
 #[utoipa::path(
     get,
     path = "/api/cities",
@@ -445,8 +457,7 @@ pub async fn images(
         (status = 200, description = "Every City", body = CityList),
         (status = 401, description = "No live session", body = ErrorBody),
         (status = 502, description = "The Catalogue API failed", body = ErrorBody),
-        (status = 504, description = "The Catalogue API timed out", body = ErrorBody),
-        (status = 500, description = "The request failed", body = ErrorBody)
+        (status = 504, description = "The Catalogue API timed out", body = ErrorBody)
     ),
     security(("session" = []))
 )]
@@ -493,17 +504,31 @@ async fn mark(state: &AppState, user_id: i64, items: &mut [ImageItem]) -> Result
     .bind(&ids)
     .fetch_all(&state.pool)
     .await?;
-    let mut marks: HashMap<i64, (bool, Vec<i64>)> = rows
+    let marks: HashMap<i64, (bool, Vec<i64>)> = rows
         .into_iter()
         .map(|(id, liked, board_ids)| (id, (liked, board_ids)))
         .collect();
     for item in items {
-        if let Some((liked, board_ids)) = marks.remove(&item.id) {
-            item.liked = liked;
-            item.board_ids = board_ids;
+        if let Some((liked, board_ids)) = marks.get(&item.id) {
+            item.liked = *liked;
+            item.board_ids.clone_from(board_ids);
         }
     }
     Ok(())
+}
+
+/// Reads an id filter, treating an empty value as absent.
+fn id_filter(name: &str, value: Option<&str>) -> Result<Option<i64>, Response> {
+    match value {
+        None | Some("") => Ok(None),
+        Some(value) => value.parse().map(Some).map_err(|_| {
+            error::fail(
+                StatusCode::BAD_REQUEST,
+                "invalid_filter",
+                &format!("{name} must be an id: {value:?}"),
+            )
+        }),
+    }
 }
 
 fn encode_cursor(cursor: &Cursor) -> String {
@@ -530,15 +555,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_clients_debug_never_shows_the_key() {
-        let client = CatalogueClient {
-            http: reqwest::Client::new(),
-            base_url: "https://catalogue.test".to_string(),
-            key: Some("a-declared-clients-key".to_string()),
-        };
-        let printed = format!("{client:?}");
-        assert!(!printed.contains("a-declared-clients-key"));
-        assert!(printed.contains("redacted"));
+    fn the_key_is_redacted() {
+        let key = Some("a-declared-clients-key".to_string());
+        assert_eq!(redacted(key.as_deref()), Some("<redacted>"));
+        assert_eq!(redacted(None), None);
     }
 
     #[test]

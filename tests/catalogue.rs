@@ -222,6 +222,45 @@ async fn images_carry_the_users_marks_and_not_another_users() {
 }
 
 #[tokio::test]
+async fn a_bad_id_filter_is_400_and_an_empty_one_is_absent() {
+    let env = fresh_env().await;
+    let catalogue = FakeCatalogue::start().await;
+    let api = api_with_catalogue(&env, &catalogue).await;
+    let user = signed_in_user(&api).await;
+
+    for query in ["?designer=abc", "?city=abc"] {
+        let response = user
+            .client
+            .get(api.url(&format!("/api/images{query}")))
+            .send()
+            .await
+            .expect("GET /api/images");
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{query}");
+        let body: Value = response.json().await.expect("a JSON error body");
+        assert_eq!(body["error"]["code"], "invalid_filter");
+    }
+
+    feed(&user, &api, "?city=").await;
+    assert_eq!(
+        catalogue.requests()[0].param("city"),
+        None,
+        "an empty filter is absent"
+    );
+}
+
+#[tokio::test]
+async fn the_last_page_has_no_next_cursor() {
+    let env = fresh_env().await;
+    let catalogue = FakeCatalogue::start().await;
+    catalogue.set_next_cursor(None);
+    let api = api_with_catalogue(&env, &catalogue).await;
+    let user = signed_in_user(&api).await;
+
+    let page = feed(&user, &api, "").await;
+    assert!(page["next_cursor"].is_null());
+}
+
+#[tokio::test]
 async fn a_failed_call_answers_502_and_a_timeout_504() {
     let env = fresh_env().await;
     let catalogue = FakeCatalogue::start().await;

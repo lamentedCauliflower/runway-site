@@ -124,6 +124,12 @@ impl FakeCatalogue {
     }
 }
 
+impl Drop for FakeCatalogue {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.key_file);
+    }
+}
+
 async fn images(
     State(inner): State<Arc<Inner>>,
     headers: HeaderMap,
