@@ -14,6 +14,7 @@ use crate::catalogue::{
     ImageRendition, ImageRenditions, SeasonItem,
 };
 use crate::error::{ErrorBody, ErrorDetail};
+use crate::me::{ChangePasswordRequest, DeleteAccountRequest, DisplayNameRequest};
 use crate::passwords::PASSWORD_GUIDANCE;
 use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
 
@@ -33,6 +34,9 @@ use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
         crate::sessions::sign_in,
         crate::sessions::sign_out,
         crate::sessions::me,
+        crate::me::change_display_name,
+        crate::me::change_password,
+        crate::me::delete_account,
         crate::catalogue::images,
         crate::catalogue::cities,
         crate::accounts::request_email_change,
@@ -51,6 +55,9 @@ use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
         Verified,
         SignInRequest,
         SignedInUser,
+        DisplayNameRequest,
+        ChangePasswordRequest,
+        DeleteAccountRequest,
         ImageItem,
         ImageList,
         ImageCollectionItem,

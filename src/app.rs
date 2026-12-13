@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use axum::http::StatusCode;
-use axum::routing::{any, get, post};
+use axum::routing::{any, get, post, put};
 use axum::{Json, Router, middleware};
 use utoipa::openapi::OpenApi;
 
@@ -13,6 +13,7 @@ use crate::accounts;
 use crate::catalogue;
 use crate::csrf;
 use crate::error;
+use crate::me;
 use crate::openapi;
 use crate::sessions;
 use crate::state::AppState;
@@ -23,7 +24,13 @@ use crate::state::AppState;
 pub fn router(state: Arc<AppState>) -> Router {
     let signed_in = Router::new()
         .route("/sign-out", post(sessions::sign_out))
-        .route("/me", get(sessions::me))
+        .route(
+            "/me",
+            get(sessions::me)
+                .patch(me::change_display_name)
+                .delete(me::delete_account),
+        )
+        .route("/me/password", put(me::change_password))
         .route("/images", get(catalogue::images))
         .route("/cities", get(catalogue::cities))
         .route("/me/email", post(accounts::request_email_change))

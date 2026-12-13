@@ -16,6 +16,7 @@ mod csrf;
 mod error;
 pub mod housekeeping;
 mod mail;
+mod me;
 mod openapi;
 pub mod passwords;
 mod sessions;
