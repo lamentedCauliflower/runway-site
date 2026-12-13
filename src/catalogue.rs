@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use anyhow::Context;
 use axum::Json;
-use axum::extract::{Extension, Query, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use rand_core::{OsRng, RngCore};
@@ -28,6 +28,17 @@ use crate::state::AppState;
 
 /// The Feed's default order, and the kind it shows unless asked otherwise.
 const DEFAULT_KIND: &str = "runway";
+
+/// The most Likes one page may ask for, so one batch call covers it.
+const LIKES_MAX_LIMIT: i64 = 100;
+
+/// The Likes one page holds unless asked for another size.
+const LIKES_DEFAULT_LIMIT: i64 = 50;
+
+/// The widest Like time a cursor may name, in microseconds since the epoch,
+/// so a crafted cursor cannot overflow the database's timestamp range.
+const LIKE_CURSOR_MIN: i64 = -200_000_000_000_000_000;
+const LIKE_CURSOR_MAX: i64 = 200_000_000_000_000_000;
 
 /// What the Catalogue API holds of one Image, plus the signed-in User's marks.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -145,6 +156,24 @@ pub struct CityList {
     pub items: Vec<CityItem>,
     /// Always `null`: the Cities are never paged.
     pub next_cursor: Option<String>,
+}
+
+/// The Likes list's query: the page size and the site's cursor.
+#[derive(Debug, Deserialize)]
+pub struct LikesQuery {
+    /// The most Likes to return, 1 to 100; 50 when absent.
+    pub limit: Option<String>,
+    /// The site's opaque cursor of the previous page's `next_cursor`.
+    pub cursor: Option<String>,
+}
+
+/// The site's Likes cursor: the Like's time in microseconds since the epoch
+/// and the Image id that breaks a tie in time.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LikeCursor {
+    t: i64,
+    i: i64,
 }
 
 /// The Feed's query: the order, the cursor and the Catalogue API's filters.
@@ -468,6 +497,238 @@ pub async fn cities(State(state): State<Arc<AppState>>) -> Response {
     }
 }
 
+/// Likes an Image, or answers as if it did: a second Like leaves one row.
+///
+/// # Errors
+/// Returns 400 for an Image id that is not positive and 500 when the database
+/// fails.
+#[utoipa::path(
+    put,
+    path = "/api/images/{id}/like",
+    params(
+        ("id" = i64, Path, description = "The Image's id."),
+    ),
+    responses(
+        (status = 204, description = "The Image is Liked"),
+        (status = 400, description = "The Image id is not positive", body = ErrorBody),
+        (status = 401, description = "No live session", body = ErrorBody),
+        (status = 500, description = "The request failed", body = ErrorBody)
+    ),
+    security(("session" = []))
+)]
+pub async fn like_image(
+    State(state): State<Arc<AppState>>,
+    Extension(session): Extension<SessionUser>,
+    Path(id): Path<i64>,
+) -> Response {
+    if let Err(response) = positive_image_id(id) {
+        return response;
+    }
+    let result = sqlx::query(
+        "INSERT INTO image_like (user_id, image_id) VALUES ($1, $2)
+         ON CONFLICT (user_id, image_id) DO NOTHING",
+    )
+    .bind(session.user_id)
+    .bind(id)
+    .execute(&state.pool)
+    .await;
+    if let Err(err) = result {
+        tracing::error!(error = %err, "liking an Image");
+        return error::internal();
+    }
+    StatusCode::NO_CONTENT.into_response()
+}
+
+/// Removes a Like, or answers as if it did: removing an absent Like is fine.
+///
+/// # Errors
+/// Returns 400 for an Image id that is not positive and 500 when the database
+/// fails.
+#[utoipa::path(
+    delete,
+    path = "/api/images/{id}/like",
+    params(
+        ("id" = i64, Path, description = "The Image's id."),
+    ),
+    responses(
+        (status = 204, description = "The Image is not Liked"),
+        (status = 400, description = "The Image id is not positive", body = ErrorBody),
+        (status = 401, description = "No live session", body = ErrorBody),
+        (status = 500, description = "The request failed", body = ErrorBody)
+    ),
+    security(("session" = []))
+)]
+pub async fn unlike_image(
+    State(state): State<Arc<AppState>>,
+    Extension(session): Extension<SessionUser>,
+    Path(id): Path<i64>,
+) -> Response {
+    if let Err(response) = positive_image_id(id) {
+        return response;
+    }
+    let result = sqlx::query("DELETE FROM image_like WHERE user_id = $1 AND image_id = $2")
+        .bind(session.user_id)
+        .bind(id)
+        .execute(&state.pool)
+        .await;
+    if let Err(err) = result {
+        tracing::error!(error = %err, "removing a Like");
+        return error::internal();
+    }
+    StatusCode::NO_CONTENT.into_response()
+}
+
+/// The signed-in User's Likes, newest first, paged by the site's keyset cursor.
+/// The Images come from one batch call, and an id the Catalogue API reports as
+/// `missing` is left out while its row keeps the cursor going.
+///
+/// # Errors
+/// Returns 400 for a malformed cursor or limit, 502 when the Catalogue API
+/// fails, 504 when it times out, and 500 when the database fails.
+#[utoipa::path(
+    get,
+    path = "/api/likes",
+    params(
+        ("limit" = Option<i64>, Query, description = "The most Likes to return, 1 to 100; 50 when absent."),
+        ("cursor" = Option<String>, Query, description = "The site's opaque cursor of the previous page's next_cursor; absent for the first page."),
+    ),
+    responses(
+        (status = 200, description = "A page of the User's Likes, newest first", body = ImageList),
+        (status = 400, description = "The cursor or limit cannot be read", body = ErrorBody),
+        (status = 401, description = "No live session", body = ErrorBody),
+        (status = 502, description = "The Catalogue API failed", body = ErrorBody),
+        (status = 504, description = "The Catalogue API timed out", body = ErrorBody),
+        (status = 500, description = "The request failed", body = ErrorBody)
+    ),
+    security(("session" = []))
+)]
+pub async fn likes(
+    State(state): State<Arc<AppState>>,
+    Extension(session): Extension<SessionUser>,
+    Query(query): Query<LikesQuery>,
+) -> Response {
+    let limit = match likes_limit(query.limit.as_deref()) {
+        Ok(limit) => limit,
+        Err(response) => return response,
+    };
+    let cursor = match query.cursor.as_deref() {
+        Some(value) => match decode_like_cursor(value) {
+            Ok(cursor) => Some(cursor),
+            Err(response) => return response,
+        },
+        None => None,
+    };
+    let fetch = limit + 1;
+    let rows: Result<Vec<(i64, i64)>, sqlx::Error> = match &cursor {
+        Some(cursor) => {
+            sqlx::query_as(
+                "SELECT image_id, (extract(epoch FROM liked_at) * 1000000)::bigint
+                   FROM image_like
+                  WHERE user_id = $1
+                    AND (liked_at, image_id) <
+                        (timestamptz 'epoch' + $2::bigint * interval '1 microsecond', $3::bigint)
+                  ORDER BY liked_at DESC, image_id DESC
+                  LIMIT $4",
+            )
+            .bind(session.user_id)
+            .bind(cursor.t)
+            .bind(cursor.i)
+            .bind(fetch)
+            .fetch_all(&state.pool)
+            .await
+        }
+        None => {
+            sqlx::query_as(
+                "SELECT image_id, (extract(epoch FROM liked_at) * 1000000)::bigint
+                   FROM image_like
+                  WHERE user_id = $1
+                  ORDER BY liked_at DESC, image_id DESC
+                  LIMIT $2",
+            )
+            .bind(session.user_id)
+            .bind(fetch)
+            .fetch_all(&state.pool)
+            .await
+        }
+    };
+    let mut rows = match rows {
+        Ok(rows) => rows,
+        Err(err) => {
+            tracing::error!(error = %err, "reading the User's Likes");
+            return error::internal();
+        }
+    };
+    let page_size = usize::try_from(limit).expect("a page limit fits a usize");
+    let next_cursor = if rows.len() > page_size {
+        rows.truncate(page_size);
+        rows.last().map(|(image_id, liked_at)| {
+            encode_like_cursor(&LikeCursor {
+                t: *liked_at,
+                i: *image_id,
+            })
+        })
+    } else {
+        None
+    };
+    let ids: Vec<i64> = rows.iter().map(|(image_id, _)| *image_id).collect();
+    let mut items = if ids.is_empty() {
+        Vec::new()
+    } else {
+        let ids = ids
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        let batch: ImageBatch = match state
+            .catalogue
+            .get("/v1/images/batch", &[("ids", ids)])
+            .await
+        {
+            Ok(batch) => batch,
+            Err(err) => return failed(err),
+        };
+        batch.items
+    };
+    if let Err(err) = mark(&state, session.user_id, &mut items).await {
+        tracing::error!(error = %err, "marking the Likes' Images");
+        return error::internal();
+    }
+    Json(ImageList { items, next_cursor }).into_response()
+}
+
+/// The items one `/v1/images/batch` call served; the `missing` ids need no
+/// handling here, since leaving them out is the whole point.
+#[derive(Debug, Deserialize)]
+struct ImageBatch {
+    items: Vec<ImageItem>,
+}
+
+fn positive_image_id(id: i64) -> Result<(), Response> {
+    if id > 0 {
+        Ok(())
+    } else {
+        Err(error::fail(
+            StatusCode::BAD_REQUEST,
+            "invalid_image",
+            "the Image id must be greater than zero",
+        ))
+    }
+}
+
+fn likes_limit(value: Option<&str>) -> Result<i64, Response> {
+    match value {
+        None | Some("") => Ok(LIKES_DEFAULT_LIMIT),
+        Some(value) => match value.parse::<i64>() {
+            Ok(limit) if (1..=LIKES_MAX_LIMIT).contains(&limit) => Ok(limit),
+            _ => Err(error::fail(
+                StatusCode::BAD_REQUEST,
+                "invalid_limit",
+                &format!("limit must be 1 to {LIKES_MAX_LIMIT}: {value:?}"),
+            )),
+        },
+    }
+}
+
 /// Adds each Image's Like and Board ids from one query over `image_like` and
 /// `save`.
 async fn mark(state: &AppState, user_id: i64, items: &mut [ImageItem]) -> Result<(), sqlx::Error> {
@@ -533,6 +794,21 @@ fn id_filter(name: &str, value: Option<&str>) -> Result<Option<i64>, Response> {
 
 fn encode_cursor(cursor: &Cursor) -> String {
     hex::encode(serde_json::to_vec(cursor).expect("a cursor serialises"))
+}
+
+fn encode_like_cursor(cursor: &LikeCursor) -> String {
+    hex::encode(serde_json::to_vec(cursor).expect("a cursor serialises"))
+}
+
+fn decode_like_cursor(value: &str) -> Result<LikeCursor, Response> {
+    let cursor: LikeCursor = hex::decode(value)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .ok_or_else(malformed_cursor)?;
+    if !(LIKE_CURSOR_MIN..=LIKE_CURSOR_MAX).contains(&cursor.t) || cursor.i <= 0 {
+        return Err(malformed_cursor());
+    }
+    Ok(cursor)
 }
 
 fn decode_cursor(value: &str) -> Result<Cursor, Response> {

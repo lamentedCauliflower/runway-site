@@ -38,6 +38,9 @@ use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
         crate::me::change_password,
         crate::me::delete_account,
         crate::catalogue::images,
+        crate::catalogue::like_image,
+        crate::catalogue::unlike_image,
+        crate::catalogue::likes,
         crate::catalogue::cities,
         crate::accounts::request_email_change,
         crate::accounts::confirm_email_change
