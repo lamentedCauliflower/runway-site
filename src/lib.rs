@@ -11,8 +11,10 @@ use tokio::net::TcpListener;
 
 mod accounts;
 mod app;
+mod catalogue;
 mod csrf;
 mod error;
+pub mod housekeeping;
 mod mail;
 mod me;
 mod openapi;
@@ -21,10 +23,13 @@ mod sessions;
 mod settings;
 mod shutdown;
 mod state;
+mod users;
 
 pub use app::router;
+pub use catalogue::CatalogueClient;
 pub use settings::{Settings, SmtpTls};
 pub use state::AppState;
+pub use users::{Cli, Command, run_command};
 
 /// How long the backend waits for Postgres before it exits.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);

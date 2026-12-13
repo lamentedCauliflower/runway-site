@@ -10,6 +10,8 @@ use sqlx::PgPool;
 use tokio::sync::Semaphore;
 use tokio::task::JoinHandle;
 
+use crate::catalogue::CatalogueClient;
+use crate::housekeeping;
 use crate::mail::Mailer;
 use crate::passwords::Blocklist;
 use crate::settings::Settings;
@@ -26,10 +28,13 @@ pub struct AppState {
     pub blocklist: Blocklist,
     /// The password hash's algorithm and cost, fixed at start.
     pub argon2: Argon2<'static>,
+    /// The Catalogue API's client.
+    pub catalogue: CatalogueClient,
     /// A hash of a value no password will match, verified for an unknown
     /// address so that its timing matches a known one.
     pub dummy_password_hash: String,
     mailer: JoinHandle<()>,
+    housekeeping: JoinHandle<()>,
 }
 
 impl AppState {
@@ -53,9 +58,13 @@ impl AppState {
             .hash_password(b"a value no User's password matches", &salt)
             .map_err(|err| anyhow::anyhow!("hashing the dummy password: {err}"))?
             .to_string();
+        let settings = Arc::new(settings);
         let mailer = Mailer::new(pool.clone(), &settings)
             .context("preparing the mail relay")?
             .spawn();
+        let housekeeping = housekeeping::spawn(pool.clone(), Arc::clone(&settings));
+        let catalogue =
+            CatalogueClient::new(&settings).context("preparing the Catalogue API client")?;
         let hashing = Arc::new(Semaphore::new(settings.argon2_concurrency.max(1)));
         let started = std::time::Instant::now();
         let blocklist = Blocklist::load();
@@ -67,12 +76,14 @@ impl AppState {
         );
         Ok(Self {
             pool,
-            settings: Arc::new(settings),
+            settings,
             hashing,
             blocklist,
             argon2,
+            catalogue,
             dummy_password_hash,
             mailer,
+            housekeeping,
         })
     }
 }
@@ -80,5 +91,6 @@ impl AppState {
 impl Drop for AppState {
     fn drop(&mut self) {
         self.mailer.abort();
+        self.housekeeping.abort();
     }
 }

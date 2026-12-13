@@ -4,7 +4,15 @@ use utoipa::OpenApi;
 use utoipa::openapi::OpenApi as Document;
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
 
-use crate::accounts::{Accepted, ResendRequest, SignUpRequest, Verified, VerifyEmailRequest};
+use crate::accounts::{
+    Accepted, ConfirmEmailChangeRequest, ConfirmPasswordResetRequest, EmailChangeRequest,
+    EmailChanged, PasswordReset, PasswordResetRequest, ResendRequest, SignUpRequest, Verified,
+    VerifyEmailRequest,
+};
+use crate::catalogue::{
+    CityItem, CityList, CollectionItem, DesignerItem, ImageCollectionItem, ImageItem, ImageList,
+    ImageRendition, ImageRenditions, SeasonItem,
+};
 use crate::error::{ErrorBody, ErrorDetail};
 use crate::me::{ChangePasswordRequest, DeleteAccountRequest, DisplayNameRequest};
 use crate::passwords::PASSWORD_GUIDANCE;
@@ -15,18 +23,24 @@ use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
     info(
         title = "runway-site API",
         version = "0.1.0",
-        description = "The site's JSON API. Sign-up, sign-in, verification and the OpenAPI document are readable without sign-in; every other path needs the session cookie. An unsafe request must have a JSON body and a same-origin Sec-Fetch-Site or Origin header."
+        description = "The site's JSON API. Sign-up, sign-in, verification, password reset and the OpenAPI document are readable without sign-in; every other path needs the session cookie. An unsafe request must have a JSON body and a same-origin Sec-Fetch-Site or Origin header."
     ),
     paths(
         crate::accounts::sign_up,
         crate::accounts::verify_email,
         crate::accounts::resend,
+        crate::accounts::request_password_reset,
+        crate::accounts::confirm_password_reset,
         crate::sessions::sign_in,
         crate::sessions::sign_out,
         crate::sessions::me,
         crate::me::change_display_name,
         crate::me::change_password,
-        crate::me::delete_account
+        crate::me::delete_account,
+        crate::catalogue::images,
+        crate::catalogue::cities,
+        crate::accounts::request_email_change,
+        crate::accounts::confirm_email_change
     ),
     components(schemas(
         ErrorBody,
@@ -34,13 +48,29 @@ use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
         SignUpRequest,
         VerifyEmailRequest,
         ResendRequest,
+        PasswordResetRequest,
+        ConfirmPasswordResetRequest,
+        PasswordReset,
         Accepted,
         Verified,
         SignInRequest,
         SignedInUser,
         DisplayNameRequest,
         ChangePasswordRequest,
-        DeleteAccountRequest
+        DeleteAccountRequest,
+        ImageItem,
+        ImageList,
+        ImageCollectionItem,
+        CollectionItem,
+        DesignerItem,
+        SeasonItem,
+        ImageRendition,
+        ImageRenditions,
+        CityItem,
+        CityList,
+        EmailChangeRequest,
+        ConfirmEmailChangeRequest,
+        EmailChanged
     ))
 )]
 struct ApiDoc;
@@ -52,7 +82,8 @@ pub fn document() -> Document {
         "{}\n\nSessions: the `{SESSION_COOKIE}` cookie is `Secure`, `HttpOnly`, \
          `SameSite=Lax` and `Path=/`, and expires with the session. Unsafe \
          methods require a JSON body and a same-origin `Sec-Fetch-Site`, or an \
-         `Origin` matching the public URL.\n\nPasswords: {PASSWORD_GUIDANCE}",
+         `Origin` matching the public URL.\n\nCatalogue paths answer 502 when \
+         the Catalogue API fails and 504 when it times out.\n\nPasswords: {PASSWORD_GUIDANCE}",
         document.info.description.unwrap_or_default()
     ));
     document

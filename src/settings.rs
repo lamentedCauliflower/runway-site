@@ -64,6 +64,22 @@ pub struct Settings {
     /// `RUNWAY_SITE_SESSION_LIFETIME_SECONDS`, how long a sign-in lasts, at
     /// most the 30 days the schema allows.
     pub session_lifetime_seconds: u64,
+    /// `RUNWAY_SITE_HOUSEKEEPING_INTERVAL_SECONDS`, how often stale rows are
+    /// deleted.
+    pub housekeeping_interval_seconds: u64,
+    /// `RUNWAY_SITE_UNVERIFIED_USER_LIFETIME_SECONDS`, how long a User may stay
+    /// unverified after sign-up.
+    pub unverified_user_lifetime_seconds: i64,
+    /// `RUNWAY_SITE_SENT_MAIL_RETENTION_SECONDS`, how long sent mail is kept.
+    pub sent_mail_retention_seconds: i64,
+    /// `RUNWAY_SITE_CATALOGUE_URL`, the Catalogue API's base URL.
+    pub catalogue_url: String,
+    /// `RUNWAY_SITE_CATALOGUE_KEY_FILE`, a file holding the Declared Client's
+    /// key. Without one, calls carry no `Authorization` header.
+    pub catalogue_key_file: Option<PathBuf>,
+    /// `RUNWAY_SITE_CATALOGUE_TIMEOUT_MS`, how long one Catalogue API call may
+    /// take.
+    pub catalogue_timeout_ms: u64,
 }
 
 impl Settings {
@@ -77,7 +93,7 @@ impl Settings {
         Ok(Self {
             listen: address("RUNWAY_SITE_LISTEN", "127.0.0.1:8080")?,
             public_url: url("RUNWAY_SITE_PUBLIC_URL", "http://127.0.0.1:8080")?,
-            database_url: required("RUNWAY_SITE_DATABASE_URL")?,
+            database_url: database_url()?,
             log: or_default("RUNWAY_SITE_LOG", "info"),
             smtp_host: or_default("RUNWAY_SITE_SMTP_HOST", "127.0.0.1"),
             smtp_port: number("RUNWAY_SITE_SMTP_PORT", 25)?,
@@ -91,6 +107,18 @@ impl Settings {
             argon2_parallelism: number("RUNWAY_SITE_ARGON2_PARALLELISM", 4)?,
             argon2_concurrency: number("RUNWAY_SITE_ARGON2_CONCURRENCY", 4)?,
             session_lifetime_seconds: session_lifetime()?,
+            housekeeping_interval_seconds: interval()?,
+            unverified_user_lifetime_seconds: positive(
+                "RUNWAY_SITE_UNVERIFIED_USER_LIFETIME_SECONDS",
+                7 * 24 * 60 * 60,
+            )?,
+            sent_mail_retention_seconds: positive(
+                "RUNWAY_SITE_SENT_MAIL_RETENTION_SECONDS",
+                7 * 24 * 60 * 60,
+            )?,
+            catalogue_url: url("RUNWAY_SITE_CATALOGUE_URL", "http://127.0.0.1:8081")?,
+            catalogue_key_file: optional("RUNWAY_SITE_CATALOGUE_KEY_FILE").map(PathBuf::from),
+            catalogue_timeout_ms: number("RUNWAY_SITE_CATALOGUE_TIMEOUT_MS", 5_000)?,
         })
     }
 }
@@ -115,6 +143,21 @@ impl std::fmt::Debug for Settings {
             .field("argon2_parallelism", &self.argon2_parallelism)
             .field("argon2_concurrency", &self.argon2_concurrency)
             .field("session_lifetime_seconds", &self.session_lifetime_seconds)
+            .field(
+                "housekeeping_interval_seconds",
+                &self.housekeeping_interval_seconds,
+            )
+            .field(
+                "unverified_user_lifetime_seconds",
+                &self.unverified_user_lifetime_seconds,
+            )
+            .field(
+                "sent_mail_retention_seconds",
+                &self.sent_mail_retention_seconds,
+            )
+            .field("catalogue_url", &self.catalogue_url)
+            .field("catalogue_key_file", &self.catalogue_key_file)
+            .field("catalogue_timeout_ms", &self.catalogue_timeout_ms)
             .finish()
     }
 }
@@ -131,8 +174,34 @@ fn session_lifetime() -> Result<u64> {
     Ok(seconds)
 }
 
+// A pass interval of zero would spin the task, so it is at least one second.
+fn interval() -> Result<u64> {
+    let name = "RUNWAY_SITE_HOUSEKEEPING_INTERVAL_SECONDS";
+    let seconds: u64 = number(name, 60 * 60)?;
+    if seconds == 0 {
+        bail!("{name} must be at least 1 second");
+    }
+    Ok(seconds)
+}
+
+fn positive(name: &str, default: i64) -> Result<i64> {
+    let value = number(name, default)?;
+    if value < 1 {
+        bail!("{name} must be at least 1 second");
+    }
+    Ok(value)
+}
+
 fn required(name: &str) -> Result<String> {
     std::env::var(name).with_context(|| format!("missing required setting {name}"))
+}
+
+/// `RUNWAY_SITE_DATABASE_URL` alone, for a command that needs no other setting.
+///
+/// # Errors
+/// Returns an error naming the setting when it is missing.
+pub(crate) fn database_url() -> Result<String> {
+    required("RUNWAY_SITE_DATABASE_URL")
 }
 
 fn optional(name: &str) -> Option<String> {

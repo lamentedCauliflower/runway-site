@@ -10,6 +10,7 @@ use axum::{Json, Router, middleware};
 use utoipa::openapi::OpenApi;
 
 use crate::accounts;
+use crate::catalogue;
 use crate::csrf;
 use crate::error;
 use crate::me;
@@ -17,9 +18,9 @@ use crate::openapi;
 use crate::sessions;
 use crate::state::AppState;
 
-/// The whole backend. `/api/openapi.json`, sign-up, sign-in and verification
-/// are public; the rest of `/api` waits for a live session. Everything else is
-/// a 404 until the frontend is served from the same origin.
+/// The whole backend. `/api/openapi.json`, sign-up, sign-in, verification and
+/// password reset are public; the rest of `/api` waits for a live session.
+/// Everything else is a 404 until the frontend is served from the same origin.
 pub fn router(state: Arc<AppState>) -> Router {
     let signed_in = Router::new()
         .route("/sign-out", post(sessions::sign_out))
@@ -30,6 +31,10 @@ pub fn router(state: Arc<AppState>) -> Router {
                 .delete(me::delete_account),
         )
         .route("/me/password", put(me::change_password))
+        .route("/images", get(catalogue::images))
+        .route("/cities", get(catalogue::cities))
+        .route("/me/email", post(accounts::request_email_change))
+        .route("/me/email/confirm", post(accounts::confirm_email_change))
         .route_layer(middleware::from_fn_with_state(
             Arc::clone(&state),
             sessions::require_session,
@@ -41,6 +46,11 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/sign-up", post(accounts::sign_up))
         .route("/verify-email", post(accounts::verify_email))
         .route("/verify-email/resend", post(accounts::resend))
+        .route("/password-reset", post(accounts::request_password_reset))
+        .route(
+            "/password-reset/confirm",
+            post(accounts::confirm_password_reset),
+        )
         .route("/sign-in", post(sessions::sign_in))
         .merge(signed_in)
         .layer(middleware::from_fn_with_state(
