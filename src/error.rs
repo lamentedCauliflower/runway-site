@@ -54,8 +54,10 @@ pub fn refuse(code: &str, message: &str, guidance: &str) -> Response {
 
 /// A request over a limit, with how long to wait in `Retry-After`.
 pub fn too_many(retry_after: std::time::Duration) -> Response {
-    // The header counts whole seconds, and a wait under one still says 1.
-    let seconds = retry_after.as_secs().max(1);
+    // The header counts whole seconds, rounded up, and a wait under one still
+    // says 1.
+    let seconds = retry_after.as_secs() + u64::from(retry_after.subsec_nanos() > 0);
+    let seconds = seconds.max(1);
     let mut response = fail(
         StatusCode::TOO_MANY_REQUESTS,
         "too_many_requests",
