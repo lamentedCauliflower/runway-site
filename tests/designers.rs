@@ -5,7 +5,9 @@
 
 mod harness;
 
-use harness::catalogue::{FakeCatalogue, collection, designer, designer_detail};
+use harness::catalogue::{
+    City, Collection, Designer, FakeCatalogue, Season, collection, designer, designer_detail,
+};
 use harness::{Api, SignedInUser, api_with_catalogue, fresh_env, signed_in_user};
 use reqwest::StatusCode;
 use serde_json::Value;
@@ -68,6 +70,19 @@ async fn the_index_passes_the_catalogue_cursor_through() {
 }
 
 #[tokio::test]
+async fn the_last_page_of_designers_has_no_next_cursor() {
+    let env = fresh_env().await;
+    let catalogue = FakeCatalogue::start().await;
+    catalogue.set_designers(vec![designer(7, "Chanel")]);
+    catalogue.set_designers_next_cursor(None);
+    let api = api_with_catalogue(&env, &catalogue).await;
+    let user = signed_in_user(&api).await;
+
+    let page = designers(&user, &api, "").await;
+    assert!(page["next_cursor"].is_null());
+}
+
+#[tokio::test]
 async fn a_search_is_forwarded_to_the_catalogue() {
     let env = fresh_env().await;
     let catalogue = FakeCatalogue::start().await;
@@ -89,40 +104,54 @@ async fn a_search_is_forwarded_to_the_catalogue() {
 async fn a_designer_page_has_its_collections_in_the_catalogues_order() {
     let env = fresh_env().await;
     let catalogue = FakeCatalogue::start().await;
-    let paris = Some((3, "Paris", "France"));
+    let paris = Some(City {
+        id: 3,
+        name: "Paris",
+        country: "France",
+    });
+    let chanel = Designer {
+        id: 7,
+        name: "Chanel",
+    };
     catalogue.set_designer(
         7,
         designer_detail(
             7,
             "Chanel",
             &[
-                collection(
-                    41,
-                    7,
-                    "Chanel",
-                    (2024, "fall_winter"),
-                    "ready_to_wear",
-                    "women",
-                    paris,
-                ),
-                collection(
-                    42,
-                    7,
-                    "Chanel",
-                    (2024, "spring_summer"),
-                    "ready_to_wear",
-                    "women",
-                    None,
-                ),
-                collection(
-                    43,
-                    7,
-                    "Chanel",
-                    (1999, "cruise"),
-                    "haute_couture",
-                    "men",
-                    None,
-                ),
+                collection(Collection {
+                    id: 41,
+                    designer: chanel,
+                    season: Season {
+                        year: 2024,
+                        term: "fall_winter",
+                    },
+                    category: "ready_to_wear",
+                    gender: "women",
+                    city: paris,
+                }),
+                collection(Collection {
+                    id: 42,
+                    designer: chanel,
+                    season: Season {
+                        year: 2024,
+                        term: "spring_summer",
+                    },
+                    category: "ready_to_wear",
+                    gender: "women",
+                    city: None,
+                }),
+                collection(Collection {
+                    id: 43,
+                    designer: chanel,
+                    season: Season {
+                        year: 1999,
+                        term: "cruise",
+                    },
+                    category: "haute_couture",
+                    gender: "men",
+                    city: None,
+                }),
             ],
         ),
     );
@@ -154,15 +183,20 @@ async fn a_merged_designers_id_answers_with_its_survivor() {
     let survivor = designer_detail(
         7,
         "Chanel",
-        &[collection(
-            41,
-            7,
-            "Chanel",
-            (2024, "fall_winter"),
-            "ready_to_wear",
-            "women",
-            None,
-        )],
+        &[collection(Collection {
+            id: 41,
+            designer: Designer {
+                id: 7,
+                name: "Chanel",
+            },
+            season: Season {
+                year: 2024,
+                term: "fall_winter",
+            },
+            category: "ready_to_wear",
+            gender: "women",
+            city: None,
+        })],
     );
     catalogue.set_designer(7, survivor.clone());
     catalogue.set_designer(8, survivor);
@@ -194,6 +228,11 @@ async fn an_unknown_designer_is_404() {
         let body: Value = response.json().await.expect("a JSON error body");
         assert_eq!(body["error"]["code"], "not_found", "id {id}");
     }
+    assert_eq!(
+        catalogue.requests().len(),
+        1,
+        "a non-numeric id never reaches the Catalogue API"
+    );
 }
 
 #[tokio::test]

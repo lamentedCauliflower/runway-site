@@ -285,25 +285,63 @@ pub fn designer(id: i64, name: &str) -> Value {
     json!({ "id": id, "name": name, "cover": null })
 }
 
+/// One Collection in the Catalogue API's Designer detail shape.
+#[derive(Debug, Clone, Copy)]
+pub struct Collection<'a> {
+    /// The Collection's id.
+    pub id: i64,
+    /// Its Designer.
+    pub designer: Designer<'a>,
+    /// Its Season.
+    pub season: Season<'a>,
+    /// Its Category, such as `ready_to_wear`.
+    pub category: &'a str,
+    /// Its Gender: `women` or `men`.
+    pub gender: &'a str,
+    /// The City it was shown in, or `None` when the catalogue does not know.
+    pub city: Option<City<'a>>,
+}
+
+/// One Designer as a Collection names it.
+#[derive(Debug, Clone, Copy)]
+pub struct Designer<'a> {
+    /// The Designer's id.
+    pub id: i64,
+    /// The Designer's name.
+    pub name: &'a str,
+}
+
+/// A Collection's Season: the year and its term.
+#[derive(Debug, Clone, Copy)]
+pub struct Season<'a> {
+    /// The year it was shown.
+    pub year: i16,
+    /// Its term, such as `fall_winter`.
+    pub term: &'a str,
+}
+
+/// The City a Collection was shown in.
+#[derive(Debug, Clone, Copy)]
+pub struct City<'a> {
+    /// The City's id.
+    pub id: i64,
+    /// The City's name.
+    pub name: &'a str,
+    /// The City's country.
+    pub country: &'a str,
+}
+
 /// One Collection in the Catalogue API's Designer detail shape, with its Cover
 /// absent.
-pub fn collection(
-    id: i64,
-    designer_id: i64,
-    designer_name: &str,
-    season: (i16, &str),
-    category: &str,
-    gender: &str,
-    city: Option<(i64, &str, &str)>,
-) -> Value {
+pub fn collection(fields: Collection<'_>) -> Value {
     json!({
-        "id": id,
-        "designer": { "id": designer_id, "name": designer_name },
-        "season": { "year": season.0, "term": season.1 },
-        "category": category,
-        "gender": gender,
-        "city": city.map(|(id, name, country)| json!({
-            "id": id, "name": name, "country": country
+        "id": fields.id,
+        "designer": { "id": fields.designer.id, "name": fields.designer.name },
+        "season": { "year": fields.season.year, "term": fields.season.term },
+        "category": fields.category,
+        "gender": fields.gender,
+        "city": fields.city.map(|city| json!({
+            "id": city.id, "name": city.name, "country": city.country
         })),
         "cover": null
     })

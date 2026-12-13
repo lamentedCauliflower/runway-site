@@ -1,4 +1,5 @@
-//! The Catalogue API client, the Feed and the City filter's values.
+//! The Catalogue API client, the Feed, the City filter's values, the Designer
+//! index and a Designer's page.
 //!
 //! One Declared Client's key is read from a file at start and sent as a bearer
 //! token. A call that fails answers 502 and one that runs past the timeout
@@ -76,7 +77,8 @@ pub struct CollectionItem {
     pub city: Option<CityItem>,
 }
 
-/// One Designer in an Image's Collection.
+/// One Designer in a list, such as an Image's Collection or the Designer
+/// index.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct DesignerItem {
     /// The database id, which a merged Designer's id resolves to.
