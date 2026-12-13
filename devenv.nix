@@ -135,6 +135,8 @@ in
         RUNWAY_SITE_LISTEN = "127.0.0.1:${toString sitePort}";
         RUNWAY_SITE_PUBLIC_URL = "http://127.0.0.1:${toString sitePort}";
         RUNWAY_SITE_CATALOGUE_URL = "http://127.0.0.1:${toString apiPort}";
+        # A dev database on a slow disk can answer the Feed in seconds.
+        RUNWAY_SITE_CATALOGUE_TIMEOUT_MS = "30000";
       };
       after = [
         "devenv:processes:postgres"
