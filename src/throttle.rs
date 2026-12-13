@@ -14,6 +14,7 @@ use axum::http::HeaderMap;
 use governor::clock::{Clock, DefaultClock};
 use governor::state::keyed::DefaultKeyedStateStore;
 use governor::{Quota, RateLimiter};
+use sha2::{Digest, Sha256};
 
 use crate::settings::Settings;
 
@@ -23,7 +24,7 @@ type Keyed<K> = RateLimiter<K, DefaultKeyedStateStore<K>, DefaultClock>;
 /// The limiter pair of one account path.
 struct Endpoint {
     by_ip: Keyed<IpAddr>,
-    by_address: Keyed<String>,
+    by_address: Keyed<[u8; 32]>,
 }
 
 impl Endpoint {
@@ -34,18 +35,22 @@ impl Endpoint {
         }
     }
 
-    // The address is folded the way sign-up stores it, so every spelling of one
-    // address shares a limit.
     fn check(&self, ip: IpAddr, address: &str) -> Result<(), Duration> {
         if let Err(not_until) = self.by_ip.check_key(&ip) {
             return Err(not_until.wait_time_from(DefaultClock::default().now()));
         }
-        let key = address.trim().to_ascii_lowercase();
-        if let Err(not_until) = self.by_address.check_key(&key) {
+        if let Err(not_until) = self.by_address.check_key(&address_key(address)) {
             return Err(not_until.wait_time_from(DefaultClock::default().now()));
         }
         Ok(())
     }
+}
+
+// The address is folded the way sign-up stores it, so every spelling of one
+// address shares a limit, and hashed so a request adds at most 32 bytes to the
+// limiter's map: it is otherwise as long as the body it arrived in.
+fn address_key(address: &str) -> [u8; 32] {
+    Sha256::digest(address.trim().to_ascii_lowercase().as_bytes()).into()
 }
 
 /// The limiters of the four paths that need one, each tracked on its own.
@@ -118,4 +123,17 @@ pub fn client_ip(peer: SocketAddr, headers: &HeaderMap, trusted: &[IpAddr]) -> I
         .and_then(|value| value.rsplit(',').next())
         .and_then(|value| value.trim().parse().ok())
         .unwrap_or(peer.ip())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::address_key;
+
+    #[test]
+    fn an_address_key_is_fixed_size_and_ignores_spelling() {
+        let key = address_key("  Ada@Example.com ");
+        assert_eq!(key.len(), 32);
+        assert_eq!(key, address_key("ada@example.com"));
+        assert_ne!(key, address_key("bob@example.com"));
+    }
 }
