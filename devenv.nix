@@ -52,32 +52,34 @@ in
     statix
   ];
 
-  services.postgres = {
-    enable = true;
-    package = pkgs.postgresql_18;
-    # A plain role owns each database and may create databases, so the URLs
-    # name them instead of whatever user the shell runs as.
-    initialDatabases = [
-      {
-        name = database;
-        user = database;
-      }
-      {
-        name = runwayDatabase;
-        user = runwayDatabase;
-      }
-    ];
-    initialScript = ''
-      ALTER ROLE ${database} CREATEDB;
-      ALTER ROLE ${runwayDatabase} CREATEDB;
-    '';
+  services = {
+    postgres = {
+      enable = true;
+      package = pkgs.postgresql_18;
+      # A plain role owns each database and may create databases, so the URLs
+      # name them instead of whatever user the shell runs as.
+      initialDatabases = [
+        {
+          name = database;
+          user = database;
+        }
+        {
+          name = runwayDatabase;
+          user = runwayDatabase;
+        }
+      ];
+      initialScript = ''
+        ALTER ROLE ${database} CREATEDB;
+        ALTER ROLE ${runwayDatabase} CREATEDB;
+      '';
+    };
+
+    # The catalogue's storage, shared by runway-api and the sample catalogue.
+    rustfs.enable = true;
+
+    # The site's mail.
+    mailpit.enable = true;
   };
-
-  # The catalogue's storage, shared by runway-api and the sample catalogue.
-  services.rustfs.enable = true;
-
-  # The site's mail.
-  services.mailpit.enable = true;
 
   # `PGUSER` stays out of `env`: the Postgres service starts with the shell's
   # environment and sets up its roles as the shell's user, so a `PGUSER` here
