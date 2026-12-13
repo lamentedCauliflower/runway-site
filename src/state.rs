@@ -10,8 +10,10 @@ use sqlx::PgPool;
 use tokio::sync::Semaphore;
 use tokio::task::JoinHandle;
 
+use crate::catalogue::CatalogueClient;
 use crate::housekeeping;
 use crate::mail::Mailer;
+use crate::passwords::Blocklist;
 use crate::settings::Settings;
 
 /// The backend's state, cloned by a handle into every request.
@@ -22,8 +24,12 @@ pub struct AppState {
     pub settings: Arc<Settings>,
     /// How many Argon2id hashes may run at once, so memory stays bounded.
     pub hashing: Arc<Semaphore>,
+    /// The bundled blocklist of common and breached passwords.
+    pub blocklist: Blocklist,
     /// The password hash's algorithm and cost, fixed at start.
     pub argon2: Argon2<'static>,
+    /// The Catalogue API's client.
+    pub catalogue: CatalogueClient,
     /// A hash of a value no password will match, verified for an unknown
     /// address so that its timing matches a known one.
     pub dummy_password_hash: String,
@@ -57,12 +63,24 @@ impl AppState {
             .context("preparing the mail relay")?
             .spawn();
         let housekeeping = housekeeping::spawn(pool.clone(), Arc::clone(&settings));
+        let catalogue =
+            CatalogueClient::new(&settings).context("preparing the Catalogue API client")?;
         let hashing = Arc::new(Semaphore::new(settings.argon2_concurrency.max(1)));
+        let started = std::time::Instant::now();
+        let blocklist = Blocklist::load();
+        tracing::info!(
+            step = "blocklist",
+            entries = blocklist.len(),
+            elapsed_ms = started.elapsed().as_millis(),
+            "loaded the password blocklist"
+        );
         Ok(Self {
             pool,
             settings,
             hashing,
+            blocklist,
             argon2,
+            catalogue,
             dummy_password_hash,
             mailer,
             housekeeping,
