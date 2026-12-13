@@ -11,6 +11,7 @@ use tokio::net::TcpListener;
 
 mod accounts;
 mod app;
+mod catalogue;
 mod csrf;
 mod error;
 mod mail;
@@ -21,6 +22,7 @@ mod shutdown;
 mod state;
 
 pub use app::router;
+pub use catalogue::CatalogueClient;
 pub use settings::{Settings, SmtpTls};
 pub use state::AppState;
 

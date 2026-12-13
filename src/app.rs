@@ -10,6 +10,7 @@ use axum::{Json, Router, middleware};
 use utoipa::openapi::OpenApi;
 
 use crate::accounts;
+use crate::catalogue;
 use crate::csrf;
 use crate::error;
 use crate::openapi;
@@ -23,6 +24,8 @@ pub fn router(state: Arc<AppState>) -> Router {
     let signed_in = Router::new()
         .route("/sign-out", post(sessions::sign_out))
         .route("/me", get(sessions::me))
+        .route("/images", get(catalogue::images))
+        .route("/cities", get(catalogue::cities))
         .route_layer(middleware::from_fn_with_state(
             Arc::clone(&state),
             sessions::require_session,

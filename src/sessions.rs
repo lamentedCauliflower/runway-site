@@ -46,7 +46,14 @@ pub struct SignedInUser {
 /// The User a session belongs to, put in the request by [`require_session`].
 #[derive(Debug, Clone, Copy)]
 pub struct SessionUser {
-    user_id: i64,
+    pub(crate) user_id: i64,
+}
+
+impl SessionUser {
+    /// The signed-in User's id.
+    pub fn user_id(self) -> i64 {
+        self.user_id
+    }
 }
 
 /// Signs a Verified User in and sets the session cookie.
