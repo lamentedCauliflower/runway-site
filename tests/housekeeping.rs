@@ -2,12 +2,20 @@
 
 mod harness;
 
+use std::time::Duration;
+
 use harness::{TestEnv, fresh_env};
-use runway_site::housekeeping::sweep;
+use runway_site::housekeeping::{Retention, sweep};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 
 const DAY: i64 = 24 * 60 * 60;
+
+/// The retentions the tests share: a week for both, as the defaults are.
+const WEEK: Retention = Retention {
+    unverified_user: Duration::from_hours(7 * 24),
+    sent_mail: Duration::from_hours(7 * 24),
+};
 
 // A hash the argon2id_phc domain accepts; no password is verified here.
 const HASH: &str =
@@ -65,7 +73,7 @@ async fn unverified_users_past_seven_days_are_deleted_but_younger_and_verified_a
     let verified = insert_user(&pool, "verified@example.com", 30 * DAY).await;
     verify(&pool, verified).await;
 
-    let deleted = sweep(&pool, 7 * DAY, 7 * DAY).await.expect("a pass");
+    let deleted = sweep(&pool, WEEK).await.expect("a pass");
 
     assert_eq!(deleted.users, 1);
     assert_eq!(
@@ -148,7 +156,7 @@ async fn expired_sessions_and_links_are_deleted_and_live_ones_kept() {
         }
     }
 
-    let deleted = sweep(&pool, 7 * DAY, 7 * DAY).await.expect("a pass");
+    let deleted = sweep(&pool, WEEK).await.expect("a pass");
 
     assert_eq!(deleted.sessions, 1);
     assert_eq!(deleted.links, 3);
@@ -176,6 +184,10 @@ async fn old_sent_mail_is_deleted_while_pending_and_recent_mail_are_kept() {
     let env = fresh_env().await;
     let pool = pool(&env).await;
 
+    // A User 5 days old is kept by the 7-day User lifetime, and the sent mail
+    // below is deleted by the 3-day retention: a swap of the two fails both.
+    insert_user(&pool, "five-days@example.com", 5 * DAY).await;
+
     let old: i64 = sqlx::query_scalar(
         "INSERT INTO mail (recipient, purpose, subject, created_at)
          VALUES ('old@example.com', 'notice', 'old', now() - interval '10 days')
@@ -184,7 +196,7 @@ async fn old_sent_mail_is_deleted_while_pending_and_recent_mail_are_kept() {
     .fetch_one(&pool)
     .await
     .expect("insert old mail");
-    sqlx::query("INSERT INTO mail_sent (mail_id, sent_at) VALUES ($1, now() - interval '8 days')")
+    sqlx::query("INSERT INTO mail_sent (mail_id, sent_at) VALUES ($1, now() - interval '4 days')")
         .bind(old)
         .execute(&pool)
         .await
@@ -218,8 +230,22 @@ async fn old_sent_mail_is_deleted_while_pending_and_recent_mail_are_kept() {
         .await
         .expect("leave the mail pending");
 
-    let deleted = sweep(&pool, 7 * DAY, 7 * DAY).await.expect("a pass");
+    let deleted = sweep(
+        &pool,
+        Retention {
+            unverified_user: WEEK.unverified_user,
+            sent_mail: Duration::from_hours(3 * 24),
+        },
+    )
+    .await
+    .expect("a pass");
 
+    assert_eq!(deleted.users, 0);
+    assert!(
+        emails(&pool)
+            .await
+            .contains(&"five-days@example.com".to_string())
+    );
     assert_eq!(deleted.mail, 1);
     let remaining: Vec<i64> = sqlx::query_scalar("SELECT id FROM mail ORDER BY id")
         .fetch_all(&pool)

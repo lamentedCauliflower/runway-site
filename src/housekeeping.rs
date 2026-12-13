@@ -26,19 +26,37 @@ pub struct Deleted {
     pub mail: u64,
 }
 
+/// How long a pass keeps what it can still use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Retention {
+    /// How long a User may stay unverified after sign-up.
+    pub unverified_user: Duration,
+    /// How long sent mail is kept.
+    pub sent_mail: Duration,
+}
+
+impl Retention {
+    /// The retentions `settings` names. It refuses a value below one second,
+    /// so neither is negative.
+    #[must_use]
+    pub fn from_settings(settings: &Settings) -> Self {
+        let seconds = |seconds: i64| Duration::from_secs(seconds.unsigned_abs());
+        Self {
+            unverified_user: seconds(settings.unverified_user_lifetime_seconds),
+            sent_mail: seconds(settings.sent_mail_retention_seconds),
+        }
+    }
+}
+
 /// Deletes one pass of stale rows in one transaction.
 ///
-/// The two lifetimes are seconds: a User is deleted when their sign-up is older
-/// than `unverified_user_lifetime` and they are not Verified, and a sent mail
-/// when its `sent_at` is older than `sent_mail_retention`. Pending mail is kept.
+/// A User is deleted when their sign-up is older than
+/// `retention.unverified_user` and they are not Verified, and a sent mail when
+/// its `sent_at` is older than `retention.sent_mail`. Pending mail is kept.
 ///
 /// # Errors
 /// Returns an error when the database fails; nothing is deleted then.
-pub async fn sweep(
-    pool: &PgPool,
-    unverified_user_lifetime: i64,
-    sent_mail_retention: i64,
-) -> Result<Deleted> {
+pub async fn sweep(pool: &PgPool, retention: Retention) -> Result<Deleted> {
     let mut tx = pool.begin().await.context("opening a housekeeping pass")?;
 
     let users = sqlx::query(
@@ -48,7 +66,7 @@ pub async fn sweep(
               SELECT 1 FROM site_user_verified v WHERE v.user_id = u.id
             )",
     )
-    .bind(unverified_user_lifetime)
+    .bind(retention.unverified_user.as_secs_f64())
     .execute(&mut *tx)
     .await
     .context("deleting unverified Users")?
@@ -83,7 +101,7 @@ pub async fn sweep(
                  AND s.sent_at < now() - $1 * interval '1 second'
             )",
     )
-    .bind(sent_mail_retention)
+    .bind(retention.sent_mail.as_secs_f64())
     .execute(&mut *tx)
     .await
     .context("deleting old sent mail")?
@@ -114,14 +132,9 @@ pub async fn sweep(
 pub fn spawn(pool: PgPool, settings: Arc<Settings>) -> JoinHandle<()> {
     tokio::spawn(async move {
         let interval = Duration::from_secs(settings.housekeeping_interval_seconds);
+        let retention = Retention::from_settings(&settings);
         loop {
-            if let Err(err) = sweep(
-                &pool,
-                settings.unverified_user_lifetime_seconds,
-                settings.sent_mail_retention_seconds,
-            )
-            .await
-            {
+            if let Err(err) = sweep(&pool, retention).await {
                 tracing::warn!(error = %err, "a housekeeping pass failed");
             }
             tokio::time::sleep(interval).await;
