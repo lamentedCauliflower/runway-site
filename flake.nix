@@ -22,10 +22,14 @@
         pkgs: _system:
         let
           runway-site = pkgs.callPackage ./package.nix { };
+          sample-catalogue = pkgs.callPackage ./sample-catalogue.nix { };
         in
         {
-          inherit runway-site;
+          inherit runway-site sample-catalogue;
           default = runway-site;
+          sample-catalogue-test = pkgs.callPackage ./sample-catalogue-test.nix {
+            inherit sample-catalogue;
+          };
           schema-test = pkgs.callPackage ./schema-test.nix { };
         }
       );
@@ -36,6 +40,14 @@
             type = "app";
             program = lib.getExe self.packages.${_system}.schema-test;
           };
+          sample-catalogue = {
+            type = "app";
+            program = lib.getExe self.packages.${_system}.sample-catalogue;
+          };
+          sample-catalogue-test = {
+            type = "app";
+            program = lib.getExe self.packages.${_system}.sample-catalogue-test;
+          };
           schema-test = {
             type = "app";
             program = lib.getExe self.packages.${_system}.schema-test;
@@ -45,7 +57,7 @@
 
       checks = forEachSystem (
         _pkgs: system: {
-          runway-site = self.packages.${system}.runway-site;
+          inherit (self.packages.${system}) sample-catalogue sample-catalogue-test runway-site;
         }
       );
 

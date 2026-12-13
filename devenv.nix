@@ -1,14 +1,47 @@
 {
   config,
+  inputs,
+  lib,
   pkgs,
   ...
 }:
 let
   database = "runway_site";
+  runwayDatabase = "runway";
 
   # Postgres listens on a Unix socket and exports where it is, so nothing
   # below repeats its socket path or port.
   databaseUrl = "postgres:///${database}?host=${config.env.PGHOST}&port=${toString config.env.PGPORT}&user=${database}";
+  runwayDatabaseUrl = "postgres:///${runwayDatabase}?host=${config.env.PGHOST}&port=${toString config.env.PGPORT}&user=${runwayDatabase}";
+
+  # runway-api comes from runway's own flake, the same version its schema is.
+  runway = inputs.runway.packages.${pkgs.stdenv.hostPlatform.system}.runway;
+  runwayMigrations = "${inputs.runway}/migrations";
+
+  # Each base port is named once: `ports.*.allocate` takes the first free port
+  # from it, and `env` below defaults to it.
+  apiPortBase = 8080;
+  adminPortBase = 8081;
+  sitePortBase = 8082;
+
+  apiPort = config.processes."runway-api".ports.api.value;
+  adminPort = config.processes."runway-api".ports.admin.value;
+  sitePort = config.processes.site.ports.http.value;
+
+  # Mailpit's SMTP address, as its service declares it.
+  mailpitSmtp = lib.splitString ":" config.services.mailpit.smtpListenAddress;
+
+  # The site's Declared Client and its key: fixed, documented dev values
+  # (runway's ADR 0013), not secrets, so the store may hold them.
+  devClientKey = "cnVud2F5LXNpdGUtZGV2LWtleS0wMTIzNDU2Nzg5YWI";
+  devDeclared = (pkgs.formats.json { }).generate "runway-declared-dev.json" {
+    admins = { };
+    clients.runway-site.keyCredentials = [ "client-key.runway-site.0" ];
+  };
+  devCredentials = pkgs.runCommand "runway-dev-credentials" { } ''
+    mkdir -p $out
+    printf '%s' ${lib.escapeShellArg devClientKey} > $out/client-key.runway-site.0
+  '';
 
   inherit (pkgs)
     deadnix
@@ -22,23 +55,39 @@ in
   packages = [
     deadnix
     nixfmt
+    pkgs.awscli2
     pkgs.postgresql_18
     pkgs.sqlx-cli
     statix
   ];
 
-  services.postgres = {
-    enable = true;
-    package = pkgs.postgresql_18;
-    # A plain `runway_site` role owns the database and may create databases, so
-    # the URL names it instead of whatever user the shell runs as.
-    initialDatabases = [
-      {
-        name = database;
-        user = database;
-      }
-    ];
-    initialScript = "ALTER ROLE ${database} CREATEDB;";
+  services = {
+    postgres = {
+      enable = true;
+      package = pkgs.postgresql_18;
+      # A plain role owns each database and may create databases, so the URLs
+      # name them instead of whatever user the shell runs as.
+      initialDatabases = [
+        {
+          name = database;
+          user = database;
+        }
+        {
+          name = runwayDatabase;
+          user = runwayDatabase;
+        }
+      ];
+      initialScript = ''
+        ALTER ROLE ${database} CREATEDB;
+        ALTER ROLE ${runwayDatabase} CREATEDB;
+      '';
+    };
+
+    # The catalogue's storage, shared by runway-api and the sample catalogue.
+    rustfs.enable = true;
+
+    # The site's mail.
+    mailpit.enable = true;
   };
 
   # `PGUSER` stays out of `env`: the Postgres service starts with the shell's
@@ -47,6 +96,74 @@ in
   env = {
     DATABASE_URL = databaseUrl;
     RUNWAY_SITE_DATABASE_URL = databaseUrl;
+    RUNWAY_DATABASE_URL = runwayDatabaseUrl;
+
+    RUNWAY_S3_ENDPOINT = "http://${config.env.RUSTFS_ADDRESS}";
+    RUNWAY_S3_ACCESS_KEY_ID = config.env.RUSTFS_ACCESS_KEY;
+    RUNWAY_S3_SECRET_ACCESS_KEY = config.env.RUSTFS_SECRET_KEY;
+
+    # The base ports; each process below overrides these with the port devenv
+    # allocated to it.
+    RUNWAY_SITE_LISTEN = "127.0.0.1:${toString sitePortBase}";
+    RUNWAY_SITE_PUBLIC_URL = "http://127.0.0.1:${toString sitePortBase}";
+    RUNWAY_SITE_CATALOGUE_URL = "http://127.0.0.1:${toString apiPortBase}";
+    RUNWAY_SITE_CATALOGUE_KEY_FILE = "${devCredentials}/client-key.runway-site.0";
+    RUNWAY_SITE_SMTP_HOST = lib.head mailpitSmtp;
+    RUNWAY_SITE_SMTP_PORT = lib.last mailpitSmtp;
+    RUNWAY_SITE_SMTP_TLS = "none";
+  };
+
+  # The Worker is deliberately absent: nothing here crawls firstVIEW. Neither
+  # process runs under `devenv test`, which starts the services only.
+  processes = lib.optionalAttrs (!config.devenv.isTesting) {
+    "runway-api" = {
+      exec = "exec ${lib.getExe' runway "runway-api"}";
+      ports.api.allocate = apiPortBase;
+      ports.admin.allocate = adminPortBase;
+      env = {
+        DATABASE_URL = runwayDatabaseUrl;
+        RUNWAY_API_LISTEN = "127.0.0.1:${toString apiPort}";
+        RUNWAY_ADMIN_LISTEN = "127.0.0.1:${toString adminPort}";
+        RUNWAY_API_PUBLIC_URL = "http://127.0.0.1:${toString apiPort}";
+        RUNWAY_API_DECLARED_FILE = "${devDeclared}";
+        CREDENTIALS_DIRECTORY = "${devCredentials}";
+      };
+      after = [
+        "devenv:processes:postgres"
+        "devenv:processes:rustfs"
+      ];
+      ready.http.get = {
+        host = "127.0.0.1";
+        port = apiPort;
+        path = "/v1/openapi.json";
+      };
+    };
+
+    site = {
+      exec = "exec cargo run --bin runway-site";
+      ports.http.allocate = sitePortBase;
+      env = {
+        RUNWAY_SITE_LISTEN = "127.0.0.1:${toString sitePort}";
+        RUNWAY_SITE_PUBLIC_URL = "http://127.0.0.1:${toString sitePort}";
+        RUNWAY_SITE_CATALOGUE_URL = "http://127.0.0.1:${toString apiPort}";
+        # A dev database on a slow disk can answer the Feed in seconds.
+        RUNWAY_SITE_CATALOGUE_TIMEOUT_MS = "30000";
+      };
+      after = [
+        "devenv:processes:postgres"
+        "devenv:processes:mailpit"
+        "runway:sample-catalogue"
+      ];
+    };
+  };
+
+  # The loader runs once per start and does nothing when the sample Source is
+  # already there. `#40`'s VM test runs the same flake app.
+  tasks = lib.optionalAttrs (!config.devenv.isTesting) {
+    "runway:sample-catalogue" = {
+      exec = "DATABASE_URL=\"$RUNWAY_DATABASE_URL\" ./scripts/sample-catalogue.sh";
+      after = [ "devenv:processes:runway-api" ];
+    };
   };
 
   enterTest = ''
@@ -56,6 +173,7 @@ in
     RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
     cargo test --all-features
     nix run .#schema-test
+    RUNWAY_MIGRATIONS=${lib.escapeShellArg runwayMigrations} nix run .#sample-catalogue-test
     nix fmt -- --ci
     statix check .
     deadnix --fail .

@@ -36,7 +36,29 @@
     "root": {
       "inputs": {
         "devenv": "devenv",
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "runway": "runway"
+      }
+    },
+    "runway": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797134136,
+        "narHash": "sha256-eE+Dl2HpXLsxmErz/8gsJ3y4DHg90eh9nqU/eZKm+/w=",
+        "ref": "main",
+        "rev": "7d305e8412cdb38ea3d21b08d69b38a14ca1ca50",
+        "revCount": 407,
+        "type": "git",
+        "url": "https://ferromancer.luna.monkeymeat.xyz/gitea/ferro/runway.git"
+      },
+      "original": {
+        "ref": "main",
+        "type": "git",
+        "url": "https://ferromancer.luna.monkeymeat.xyz/gitea/ferro/runway.git"
       }
     }
   },
