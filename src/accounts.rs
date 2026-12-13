@@ -49,6 +49,29 @@ pub struct ResendRequest {
     pub email: String,
 }
 
+/// An address whose password reset is asked for.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PasswordResetRequest {
+    /// The address to send a reset link to, if it has an account.
+    pub email: String,
+}
+
+/// The token from a reset link and the password to replace the old one with.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ConfirmPasswordResetRequest {
+    /// The token in the link's fragment, not its hash.
+    pub token: String,
+    /// At least 15 Unicode code points after NFC, at most 1024.
+    pub new_password: String,
+}
+
+/// A User whose password is now replaced.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PasswordReset {
+    /// What the site did.
+    pub status: String,
+}
+
 /// A request the site has taken and will complete by mail.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Accepted {
@@ -184,6 +207,98 @@ pub async fn resend(
     }
 }
 
+/// Mails a reset link to an address that has an account, answering the same for
+/// every address.
+///
+/// # Errors
+/// Returns 500 when the database fails.
+#[utoipa::path(
+    post,
+    path = "/api/password-reset",
+    request_body = PasswordResetRequest,
+    responses(
+        (status = 202, description = "The request was taken; a mail follows only for an address with an account", body = Accepted),
+        (status = 500, description = "The request failed", body = ErrorBody)
+    )
+)]
+pub async fn request_password_reset(
+    State(state): State<Arc<AppState>>,
+    Json(request): Json<PasswordResetRequest>,
+) -> Response {
+    match store_password_reset_request(&state, request.email.trim()).await {
+        Ok(()) => accepted(),
+        Err(err) => internal(&err, "asking for a password reset"),
+    }
+}
+
+/// Replaces the User's password, ends their sessions and mails a notice.
+///
+/// # Errors
+/// Returns 422 for a token that is unknown, used or expired, or a password the
+/// policy refuses, and 500 when the database fails.
+#[utoipa::path(
+    post,
+    path = "/api/password-reset/confirm",
+    request_body = ConfirmPasswordResetRequest,
+    responses(
+        (status = 200, description = "The password is replaced and every session ended", body = PasswordReset),
+        (status = 422, description = "The token or the password was refused", body = ErrorBody),
+        (status = 500, description = "The request failed", body = ErrorBody)
+    )
+)]
+pub async fn confirm_password_reset(
+    State(state): State<Arc<AppState>>,
+    Json(request): Json<ConfirmPasswordResetRequest>,
+) -> Response {
+    let token = request.token.trim();
+    if token.is_empty() {
+        return invalid_token();
+    }
+    let Some(password) = valid_password(&request.new_password) else {
+        return too_long(&request.new_password);
+    };
+    // The User's address is part of the policy, so it is read before the hash.
+    let email: Result<Option<String>, sqlx::Error> = sqlx::query_scalar(
+        "SELECT u.email
+           FROM password_reset_link l
+           JOIN site_user u ON u.id = l.user_id
+          WHERE l.token_hash = $1
+            AND NOT l.used
+            AND l.expires_at > now()",
+    )
+    .bind(token_hash(token))
+    .fetch_optional(&state.pool)
+    .await;
+    let email = match email {
+        Ok(Some(email)) => email,
+        Ok(None) => return invalid_token(),
+        Err(err) => return internal(&err, "reading a reset link"),
+    };
+    if let Some(refusal) = passwords::refusal(&state.blocklist, &password, &email) {
+        return too_common(refusal);
+    }
+    if password.chars().count() < PASSWORD_MIN {
+        return too_short(&request.new_password);
+    }
+
+    let hash = match hash_password(&state, password).await {
+        Ok(hash) => hash,
+        Err(response) => return response,
+    };
+
+    match store_password_reset(&state, token, &hash).await {
+        Ok(true) => (
+            StatusCode::OK,
+            Json(PasswordReset {
+                status: "password_reset".to_string(),
+            }),
+        )
+            .into_response(),
+        Ok(false) => invalid_token(),
+        Err(err) => internal(&err, "following a reset link"),
+    }
+}
+
 fn accepted() -> Response {
     (
         StatusCode::ACCEPTED,
@@ -259,17 +374,19 @@ fn valid_display_name(raw: &str) -> Option<String> {
     ((1..=50).contains(&length) && !name.chars().any(char::is_control)).then_some(name)
 }
 
-// A resend that overlaps another for the same User finds the other's link
-// already there, or a Verification that landed first; either way the answer
-// stays the same. The lookup takes no lock: a user-row lock here would invert
-// the order `follow_email_verification_link` takes (link row, then User) and
+// A resend or a reset request that overlaps another for the same User finds
+// the other's link already there, or a Verification that landed first; either
+// way the answer stays the same. The lookup takes no lock: a user-row lock here
+// would invert the order `follow_*_link` takes (link row, then User) and
 // deadlock with it.
 fn already_handled(err: &sqlx::Error) -> bool {
     err.as_database_error().is_some_and(|db| {
         matches!(
             db.constraint(),
             Some(
-                "email_verification_link_user_id_key" | "email_verification_link_user_not_verified"
+                "email_verification_link_user_id_key"
+                    | "email_verification_link_user_not_verified"
+                    | "password_reset_link_user_id_key"
             )
         )
     })
@@ -388,6 +505,124 @@ async fn store_resend(state: &AppState, email: &str) -> Result<(), sqlx::Error> 
     }
 
     tx.commit().await
+}
+
+async fn store_password_reset_request(state: &AppState, email: &str) -> Result<(), sqlx::Error> {
+    let public_url = state.settings.public_url.trim_end_matches('/');
+    let mut tx = state.pool.begin().await?;
+
+    // An address the schema would refuse is answered like an unknown one, so
+    // the answer says nothing about an address at all.
+    let user: Option<(i64, String)> = if valid_email(email) {
+        sqlx::query_as(
+            "SELECT u.id, u.email
+               FROM site_user u
+              WHERE lower(u.email COLLATE \"C\") = lower($1::text COLLATE \"C\")",
+        )
+        .bind(email)
+        .fetch_optional(&mut *tx)
+        .await?
+    } else {
+        None
+    };
+
+    if let Some((user_id, email)) = user {
+        match issue_password_reset(&mut tx, user_id, &email, public_url).await {
+            Ok(()) => {}
+            Err(err) if already_handled(&err) => {
+                // The other request already mailed the link that wins.
+                tx.rollback().await?;
+                return Ok(());
+            }
+            Err(err) => return Err(err),
+        }
+    }
+
+    tx.commit().await
+}
+
+// The newest link replaces the older, so an old mail stops working at once.
+async fn issue_password_reset(
+    tx: &mut Transaction<'_, Postgres>,
+    user_id: i64,
+    email: &str,
+    public_url: &str,
+) -> Result<(), sqlx::Error> {
+    let token = new_token();
+    sqlx::query("DELETE FROM password_reset_link WHERE user_id = $1")
+        .bind(user_id)
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query(
+        "INSERT INTO password_reset_link (token_hash, user_id, expires_at)
+         VALUES ($1, $2, now() + interval '1 hour')",
+    )
+    .bind(token_hash(&token))
+    .bind(user_id)
+    .execute(&mut **tx)
+    .await?;
+    enqueue_mail(
+        tx,
+        email,
+        "password_reset",
+        "Reset your runway-site password",
+        format!(
+            "Follow this link to choose a new password for runway-site:\n\n\
+             {public_url}/reset-password#token={token}\n\n\
+             The link works for 1 hour. If you did not ask for a new password, ignore \
+             this mail: nothing changes until the link is followed.\n"
+        ),
+    )
+    .await
+}
+
+// Following the link proves the address, so a User who never followed the
+// verification mail is Verified by the reset too.
+async fn store_password_reset(
+    state: &AppState,
+    token: &str,
+    password_hash: &str,
+) -> Result<bool, sqlx::Error> {
+    let mut tx = state.pool.begin().await?;
+    let followed: bool =
+        sqlx::query_scalar("SELECT follow_password_reset_link($1, $2::argon2id_phc)")
+            .bind(token_hash(token))
+            .bind(password_hash)
+            .fetch_one(&mut *tx)
+            .await?;
+    if !followed {
+        tx.rollback().await?;
+        return Ok(false);
+    }
+
+    let (user_id, email): (i64, String) = sqlx::query_as(
+        "SELECT u.id, u.email
+           FROM site_user u
+           JOIN password_reset_link l ON l.user_id = u.id
+          WHERE l.token_hash = $1",
+    )
+    .bind(token_hash(token))
+    .fetch_one(&mut *tx)
+    .await?;
+    sqlx::query("INSERT INTO site_user_verified (user_id) VALUES ($1) ON CONFLICT DO NOTHING")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    enqueue_mail(
+        &mut tx,
+        &email,
+        "notice",
+        "Your runway-site password was changed",
+        format!(
+            "Your runway-site password was just reset, through a link mailed to this address.\n\n\
+             If this was not you, choose a new password at {}/reset-password at once.\n",
+            state.settings.public_url.trim_end_matches('/')
+        ),
+    )
+    .await?;
+
+    tx.commit().await?;
+    Ok(true)
 }
 
 // The newest link replaces the older, so an old mail stops working at once.
