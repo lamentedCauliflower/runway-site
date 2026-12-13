@@ -123,8 +123,8 @@ async fn sign_up_verify_sign_in_me_sign_out_and_me_again() {
         attributes
             .split(';')
             .map(str::trim)
-            .any(|attribute| attribute.starts_with("Max-Age=")),
-        "an expiry with the session: {set_cookie}"
+            .any(|attribute| attribute == "Max-Age=2592000"),
+        "the 30-day lifetime in Max-Age: {set_cookie}"
     );
 
     let expected_hash = hex::encode(Sha256::digest(session_token.as_bytes()));
@@ -288,10 +288,18 @@ async fn a_disabled_user_cannot_sign_in() {
 async fn a_session_past_its_lifetime_is_refused() {
     let env = fresh_env().await;
     let api = Api::start_with(&env, |settings| {
-        settings.session_lifetime_seconds = 2;
+        settings.session_lifetime_seconds = 10;
     })
     .await;
     let user = sign_up_verify_sign_in(&api, "short@example.com", "Ada", PASSWORD).await;
+    assert!(
+        user.set_cookie
+            .split(';')
+            .map(str::trim)
+            .any(|attribute| attribute == "Max-Age=10"),
+        "the cookie's Max-Age is the configured lifetime: {}",
+        user.set_cookie
+    );
 
     let me = user
         .client
@@ -301,7 +309,7 @@ async fn a_session_past_its_lifetime_is_refused() {
         .expect("GET /api/me while live");
     assert_eq!(me.status(), StatusCode::OK);
 
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    tokio::time::sleep(Duration::from_secs(11)).await;
     let me = user
         .client
         .get(api.url("/api/me"))

@@ -331,6 +331,8 @@ pub struct SignedInUser {
     pub email: String,
     pub display_name: String,
     pub password: String,
+    /// The raw `Set-Cookie` header of the sign-in.
+    pub set_cookie: String,
 }
 
 /// Signs up, verifies and signs in a User, for the tests of signed-in paths.
@@ -372,12 +374,14 @@ pub async fn sign_up_verify_sign_in(
         .await
         .expect("POST /api/sign-in");
     assert_eq!(response.status(), StatusCode::OK, "sign in {email}");
-    let cookie = response
+    let set_cookie = response
         .headers()
         .get(SET_COOKIE)
         .expect("the sign-in sets the session cookie")
         .to_str()
         .expect("the cookie is text")
+        .to_string();
+    let cookie = set_cookie
         .split(';')
         .next()
         .expect("the cookie's name and value")
@@ -399,6 +403,7 @@ pub async fn sign_up_verify_sign_in(
         email: email.to_string(),
         display_name: display_name.to_string(),
         password: password.to_string(),
+        set_cookie,
     }
 }
 
