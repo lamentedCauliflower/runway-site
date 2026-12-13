@@ -17,7 +17,9 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use reqwest::StatusCode;
+use reqwest::header::{COOKIE, HeaderMap, HeaderValue, SET_COOKIE};
 use runway_site::{AppState, Settings, SmtpTls};
+use serde_json::json;
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
 use tokio::process::{Child, Command};
@@ -159,6 +161,11 @@ impl Api {
     /// Migrate the test's database, then serve the real router on a loopback
     /// port, sending mail to a sink the test reads.
     pub async fn start(env: &TestEnv) -> Self {
+        Self::start_with(env, |_| {}).await
+    }
+
+    /// Like [`Api::start`], with a test adjusting the settings before it serves.
+    pub async fn start_with(env: &TestEnv, configure: impl FnOnce(&mut Settings)) -> Self {
         let pool = PgPoolOptions::new()
             .max_connections(10)
             .connect(&env.database_url)
@@ -175,7 +182,7 @@ impl Api {
             .expect("a loopback listener");
         let address = listener.local_addr().expect("the listener's address");
         let base_url = format!("http://{address}");
-        let settings = Settings {
+        let mut settings = Settings {
             listen: address,
             public_url: base_url.clone(),
             database_url: env.database_url.clone(),
@@ -194,7 +201,9 @@ impl Api {
             argon2_iterations: 1,
             argon2_parallelism: 1,
             argon2_concurrency: 4,
+            session_lifetime_seconds: 30 * 24 * 60 * 60,
         };
+        configure(&mut settings);
         let state = Arc::new(AppState::start(pool, settings).expect("the backend starts"));
         let (shutdown, stopped) = oneshot::channel();
         let serving = Arc::clone(&state);
@@ -313,4 +322,100 @@ pub async fn start_output(env: &TestEnv, envs: &[(&str, &str)]) -> std::process:
         .await
         .expect("runway-site exits before it serves")
         .expect("runway-site's output")
+}
+
+/// A User who has signed up, followed the verification link and signed in, with
+/// the client that carries their session cookie.
+pub struct SignedInUser {
+    pub client: reqwest::Client,
+    pub email: String,
+    pub display_name: String,
+    pub password: String,
+    /// The raw `Set-Cookie` header of the sign-in.
+    pub set_cookie: String,
+}
+
+/// Signs up, verifies and signs in a User, for the tests of signed-in paths.
+pub async fn sign_up_verify_sign_in(
+    api: &Api,
+    email: &str,
+    display_name: &str,
+    password: &str,
+) -> SignedInUser {
+    let response = client()
+        .post(api.url("/api/sign-up"))
+        .json(&json!({
+            "email": email,
+            "display_name": display_name,
+            "password": password,
+        }))
+        .send()
+        .await
+        .expect("POST /api/sign-up");
+    assert_eq!(response.status(), StatusCode::ACCEPTED, "sign-up {email}");
+
+    let mail = api
+        .mail()
+        .wait_for(email, std::time::Duration::from_secs(10))
+        .await;
+    let token = mail::verification_token(&mail.body);
+    let response = client()
+        .post(api.url("/api/verify-email"))
+        .json(&json!({ "token": token }))
+        .send()
+        .await
+        .expect("POST /api/verify-email");
+    assert_eq!(response.status(), StatusCode::OK, "verify {email}");
+
+    let response = client()
+        .post(api.url("/api/sign-in"))
+        .json(&json!({ "email": email, "password": password }))
+        .send()
+        .await
+        .expect("POST /api/sign-in");
+    assert_eq!(response.status(), StatusCode::OK, "sign in {email}");
+    let set_cookie = response
+        .headers()
+        .get(SET_COOKIE)
+        .expect("the sign-in sets the session cookie")
+        .to_str()
+        .expect("the cookie is text")
+        .to_string();
+    let cookie = set_cookie
+        .split(';')
+        .next()
+        .expect("the cookie's name and value")
+        .to_string();
+
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        COOKIE,
+        HeaderValue::from_str(&cookie).expect("a cookie header"),
+    );
+    let client = reqwest::Client::builder()
+        .timeout(REQUEST_TIMEOUT)
+        .default_headers(headers)
+        .build()
+        .expect("build the signed-in HTTP client");
+
+    SignedInUser {
+        client,
+        email: email.to_string(),
+        display_name: display_name.to_string(),
+        password: password.to_string(),
+        set_cookie,
+    }
+}
+
+/// A fresh User, signed up, verified and signed in.
+pub async fn signed_in_user(api: &Api) -> SignedInUser {
+    static NEXT_USER: AtomicU64 = AtomicU64::new(0);
+    let number = NEXT_USER.fetch_add(1, Ordering::Relaxed) + 1;
+    sign_up_verify_sign_in(
+        api,
+        &format!("user-{number}@example.com"),
+        "Ada",
+        "correct horse battery staple",
+    )
+    .await
 }
