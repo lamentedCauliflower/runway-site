@@ -9,7 +9,7 @@ use crate::accounts::{
     EmailChanged, PasswordReset, PasswordResetRequest, ResendRequest, SignUpRequest, Verified,
     VerifyEmailRequest,
 };
-use crate::boards::{BoardItem, BoardRequest};
+use crate::boards::{BoardItem, BoardList, BoardRequest, BoardSummary};
 use crate::catalogue::{
     CityItem, CityList, CollectionDetail, CollectionItem, CollectionWithCover, DesignerDetail,
     DesignerItem, DesignerList, DesignerWithCover, ImageCollectionItem, ImageItem, ImageList,
@@ -53,6 +53,7 @@ use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
         crate::accounts::request_email_change,
         crate::accounts::confirm_email_change,
         crate::boards::create_board,
+        crate::boards::list_boards,
         crate::boards::rename_board,
         crate::boards::delete_board,
         crate::boards::board_saves,
@@ -92,6 +93,8 @@ use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
         CityItem,
         CityList,
         BoardItem,
+        BoardList,
+        BoardSummary,
         BoardRequest,
         EmailChangeRequest,
         ConfirmEmailChangeRequest,

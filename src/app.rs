@@ -44,7 +44,10 @@ pub fn router(state: Arc<AppState>) -> Router {
             put(catalogue::like_image).delete(catalogue::unlike_image),
         )
         .route("/likes", get(catalogue::likes))
-        .route("/boards", post(boards::create_board))
+        .route(
+            "/boards",
+            get(boards::list_boards).post(boards::create_board),
+        )
         .route(
             "/boards/{id}",
             patch(boards::rename_board).delete(boards::delete_board),

@@ -5,8 +5,10 @@
 //! User together, so another User's Board is 404 as if it did not exist
 //! (ADR 0004). Saving and removing a Save are idempotent, and one Image may be
 //! on several Boards. A Board's Saves are listed newest first, paged by the
-//! site's keyset cursor, and their Images come from one batch call.
+//! site's keyset cursor, and their Images come from one batch call. The Boards
+//! list carries each Board's count and cover, the covers from batched calls.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::Json;
@@ -18,11 +20,44 @@ use utoipa::ToSchema;
 
 use crate::accounts::valid_board_name;
 use crate::catalogue::{
-    ImageList, ImagePageQuery, decode_image_cursor, marked_page, page_limit, positive_image_id,
+    ImageCursor, ImageItem, ImageList, ImagePageQuery, decode_image_cursor, images_of, marked_page,
+    page_limit, positive_image_id,
 };
 use crate::error::{self, ErrorBody};
 use crate::sessions::SessionUser;
 use crate::state::AppState;
+
+/// The User's Boards with their count and newest Save, in the list's order:
+/// Boards with a Save by its newest, then Boards with no Save by creation.
+const BOARDS: &str = "SELECT b.id, b.name,
+       s.saves,
+       s.newest_image_id,
+       s.newest_saved_at
+  FROM board AS b
+  LEFT JOIN LATERAL (
+    SELECT count(*) AS saves,
+           (array_agg(image_id ORDER BY saved_at DESC, image_id DESC))[1]
+             AS newest_image_id,
+           (array_agg((extract(epoch FROM saved_at) * 1000000)::bigint
+                      ORDER BY saved_at DESC, image_id DESC))[1]
+             AS newest_saved_at
+      FROM save
+     WHERE save.board_id = b.id
+  ) AS s ON true
+ WHERE b.user_id = $1
+ ORDER BY s.newest_saved_at IS NULL,
+          coalesce(s.newest_saved_at,
+                   (extract(epoch FROM b.created_at) * 1000000)::bigint) DESC,
+          b.id DESC";
+
+/// The Save below a Board's candidate: the next one to try for a cover.
+const SAVES_BEFORE: &str = "SELECT image_id, (extract(epoch FROM saved_at) * 1000000)::bigint
+   FROM save
+  WHERE board_id = $1
+    AND (saved_at, image_id) <
+        (timestamptz 'epoch' + $2::bigint * interval '1 microsecond', $3::bigint)
+  ORDER BY saved_at DESC, image_id DESC
+  LIMIT 1";
 
 /// The first page of a Board's Saves, newest first.
 const SAVES_FIRST: &str = "SELECT image_id, (extract(epoch FROM saved_at) * 1000000)::bigint
@@ -49,12 +84,166 @@ pub struct BoardItem {
     pub name: String,
 }
 
+/// One Board in the Boards list: its count of Saves and its cover.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct BoardSummary {
+    /// The Board's id.
+    pub id: i64,
+    /// The name the User gave it.
+    pub name: String,
+    /// How many Saves it holds.
+    pub save_count: i64,
+    /// Its newest Save whose Image is not missing, with the User's marks; null
+    /// when it has none.
+    pub cover: Option<ImageItem>,
+}
+
+/// The signed-in User's Boards.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct BoardList {
+    /// The Boards, most recently Saved to first; a Board with no Save last, by
+    /// creation.
+    pub items: Vec<BoardSummary>,
+}
+
 /// The name to create or rename a Board with.
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct BoardRequest {
     /// The Board's name: 1 to 100 characters with no control characters,
     /// trimmed and NFC-normalised.
     pub name: String,
+}
+
+/// One Board with the save and cover still to resolve, or its cover.
+struct BoardRow {
+    id: i64,
+    name: String,
+    save_count: i64,
+    /// The next Save to try as the cover.
+    next: Option<ImageCursor>,
+    cover: Option<ImageItem>,
+}
+
+/// One row of `BOARDS`: the Board's id, name, count, newest Image id and time.
+type ListedBoard = (i64, String, i64, Option<i64>, Option<i64>);
+
+/// The signed-in User's Boards, most recently Saved to first. A Board with no
+/// Save goes last, by creation. Each carries its count of Saves and its cover:
+/// its newest Save whose Image is not `missing`.
+///
+/// # Errors
+/// Returns 502 when the Catalogue API fails, 504 when it times out, and 500
+/// when the database fails.
+#[utoipa::path(
+    get,
+    path = "/api/boards",
+    responses(
+        (status = 200, description = "The User's Boards, most recently Saved to first", body = BoardList),
+        (status = 401, description = "No live session", body = ErrorBody),
+        (status = 502, description = "The Catalogue API failed", body = ErrorBody),
+        (status = 504, description = "The Catalogue API timed out", body = ErrorBody),
+        (status = 500, description = "The request failed", body = ErrorBody)
+    ),
+    security(("session" = []))
+)]
+pub async fn list_boards(
+    State(state): State<Arc<AppState>>,
+    Extension(session): Extension<SessionUser>,
+) -> Response {
+    let rows: Result<Vec<ListedBoard>, sqlx::Error> = sqlx::query_as(BOARDS)
+        .bind(session.user_id)
+        .fetch_all(&state.pool)
+        .await;
+    let mut boards: Vec<BoardRow> = match rows {
+        Ok(rows) => rows
+            .into_iter()
+            .map(
+                |(id, name, save_count, newest_image_id, newest_saved_at)| BoardRow {
+                    id,
+                    name,
+                    save_count,
+                    next: newest_saved_at
+                        .zip(newest_image_id)
+                        .map(|(t, i)| ImageCursor { t, i }),
+                    cover: None,
+                },
+            )
+            .collect(),
+        Err(err) => return internal(&err, "listing the User's Boards"),
+    };
+    if let Err(response) = add_covers(&state, session.user_id, &mut boards).await {
+        return response;
+    }
+    Json(BoardList {
+        items: boards
+            .into_iter()
+            .map(|board| BoardSummary {
+                id: board.id,
+                name: board.name,
+                save_count: board.save_count,
+                cover: board.cover,
+            })
+            .collect(),
+    })
+    .into_response()
+}
+
+/// Fills each Board's cover from the Catalogue API. A round asks once for every
+/// remaining candidate, so the list costs one batch call per round of missing
+/// Images, not one per Board.
+async fn add_covers(
+    state: &AppState,
+    user_id: i64,
+    boards: &mut [BoardRow],
+) -> Result<(), Response> {
+    let mut pending: HashMap<i64, ImageCursor> = boards
+        .iter()
+        .filter_map(|board| board.next.map(|next| (board.id, next)))
+        .collect();
+    let mut covers: HashMap<i64, ImageItem> = HashMap::new();
+    while !pending.is_empty() {
+        let ids: Vec<i64> = pending.values().map(|cursor| cursor.i).collect();
+        let mut found: HashMap<i64, ImageItem> = HashMap::new();
+        for chunk in ids.chunks(100) {
+            for item in images_of(state, user_id, chunk).await? {
+                found.insert(item.id, item);
+            }
+        }
+        let mut next = HashMap::new();
+        for (board_id, cursor) in pending {
+            if let Some(item) = found.get(&cursor.i) {
+                covers.insert(board_id, item.clone());
+            } else if let Some(before) = next_save(state, board_id, cursor).await? {
+                next.insert(board_id, before);
+            }
+        }
+        pending = next;
+    }
+    for board in boards {
+        board.cover = covers.remove(&board.id);
+    }
+    Ok(())
+}
+
+/// The Save before `cursor` on a Board, or none when that was its last one.
+async fn next_save(
+    state: &AppState,
+    board_id: i64,
+    cursor: ImageCursor,
+) -> Result<Option<ImageCursor>, Response> {
+    let row: Result<Option<(i64, i64)>, sqlx::Error> = sqlx::query_as(SAVES_BEFORE)
+        .bind(board_id)
+        .bind(cursor.t)
+        .bind(cursor.i)
+        .fetch_optional(&state.pool)
+        .await;
+    match row {
+        Ok(row) => Ok(row.map(|(i, t)| ImageCursor { t, i })),
+        Err(err) => {
+            tracing::error!(error = %err, "reading the next Save for a cover");
+            Err(error::internal())
+        }
+    }
 }
 
 /// Creates a Board for the signed-in User.
