@@ -17,9 +17,9 @@ async fn main() -> ExitCode {
     }
 }
 
-/// Applies one command to the configured database, printing what it did.
+/// Prints what one command did, or why it failed, and gives the exit code.
 async fn run_command(command: Command) -> ExitCode {
-    match apply(command).await {
+    match runway_site::run_command(command).await {
         Ok(done) => {
             println!("{done}");
             ExitCode::SUCCESS
@@ -29,17 +29,6 @@ async fn run_command(command: Command) -> ExitCode {
             ExitCode::FAILURE
         }
     }
-}
-
-async fn apply(command: Command) -> Result<String> {
-    let pool = sqlx::postgres::PgPoolOptions::new()
-        .max_connections(1)
-        .connect(&runway_site::database_url()?)
-        .await
-        .context("connecting to RUNWAY_SITE_DATABASE_URL")?;
-    let done = command.run(&pool).await?;
-    pool.close().await;
-    Ok(done)
 }
 
 /// Runs the service until SIGTERM.

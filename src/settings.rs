@@ -139,7 +139,7 @@ fn required(name: &str) -> Result<String> {
 ///
 /// # Errors
 /// Returns an error naming the setting when it is missing.
-pub fn database_url() -> Result<String> {
+pub(crate) fn database_url() -> Result<String> {
     required("RUNWAY_SITE_DATABASE_URL")
 }
 

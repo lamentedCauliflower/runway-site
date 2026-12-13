@@ -6,6 +6,10 @@
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use sqlx::PgPool;
+use sqlx::postgres::PgPoolOptions;
+
+use crate::CONNECT_TIMEOUT;
+use crate::settings;
 
 /// The command line. With no command, `runway-site` serves the API.
 #[derive(Debug, Parser)]
@@ -37,13 +41,34 @@ pub enum Command {
     },
 }
 
+/// Runs `command` against the configured database, returning the line to print.
+///
+/// # Errors
+/// Returns an error naming the setting when `RUNWAY_SITE_DATABASE_URL` is
+/// missing or Postgres cannot be reached in time, when no User has the address,
+/// or when the database fails.
+pub async fn run_command(command: Command) -> Result<String> {
+    let pool = tokio::time::timeout(
+        CONNECT_TIMEOUT,
+        PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&settings::database_url()?),
+    )
+    .await
+    .context("connecting to RUNWAY_SITE_DATABASE_URL took too long")?
+    .context("connecting to RUNWAY_SITE_DATABASE_URL")?;
+    let done = command.run(&pool).await;
+    pool.close().await;
+    done
+}
+
 impl Command {
-    /// Apply the command against `pool`, returning the line to print.
+    /// Applies the command against `pool`, returning the line to print.
     ///
     /// # Errors
     /// Returns an error when no User has the address, or when the database
     /// fails.
-    pub async fn run(self, pool: &PgPool) -> Result<String> {
+    async fn run(self, pool: &PgPool) -> Result<String> {
         match self {
             Self::DisableUser { email } => disable(pool, email.trim()).await,
             Self::EnableUser { email } => enable(pool, email.trim()).await,
@@ -60,7 +85,7 @@ async fn disable(pool: &PgPool, email: &str) -> Result<String> {
     .bind(user_id)
     .execute(pool)
     .await
-    .context("Disabling the User")?
+    .context("disabling the User")?
     .rows_affected();
     Ok(if inserted == 1 {
         format!("user {email} is now disabled")
