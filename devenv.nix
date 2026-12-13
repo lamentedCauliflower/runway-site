@@ -16,6 +16,7 @@ let
 
   # runway-api comes from runway's own flake, the same version its schema is.
   runway = inputs.runway.packages.${pkgs.stdenv.hostPlatform.system}.runway;
+  runwayMigrations = "${inputs.runway}/migrations";
 
   apiPort = config.processes."runway-api".ports.api.value;
   adminPort = config.processes."runway-api".ports.admin.value;
@@ -158,6 +159,7 @@ in
     RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
     cargo test --all-features
     nix run .#schema-test
+    RUNWAY_MIGRATIONS=${lib.escapeShellArg runwayMigrations} ./scripts/sample-catalogue-test.sh
     nix fmt -- --ci
     statix check .
     deadnix --fail .

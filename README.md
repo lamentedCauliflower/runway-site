@@ -4,15 +4,50 @@ Pinterest-like site for fashion designers on the runway catalogue: Users, Likes 
 
 ## Developing with devenv
 
-[devenv](https://devenv.sh) is the development environment. It needs `nix` with flakes. It runs Postgres 18 on a Unix socket, with a `runway_site` role that owns the `runway_site` database and may create databases. The shell exports `PGHOST`, `PGPORT` and `DATABASE_URL`, and has `psql` and sqlx-cli on `PATH`.
+[devenv](https://devenv.sh) is the development environment. It needs `nix` with flakes and an internet connection the first time, because [runway](https://ferromancer.luna.monkeymeat.xyz/gitea/ferro/runway) comes from its own flake as a devenv input.
+
+`devenv up` runs the whole site, with a sample catalogue to browse, and no crawl:
+
+- **Postgres 18** on a Unix socket, with a `runway_site` role that owns the `runway_site` database and may create databases, and a `runway` role that owns runway's own `runway` database. The shell exports `PGHOST`, `PGPORT`, `DATABASE_URL` (the site's database) and `RUNWAY_DATABASE_URL` (runway's), and has `psql` and sqlx-cli on `PATH`.
+- **RustFS** on `127.0.0.1:9000`, the S3 service that holds the Renditions. The shell exports `RUNWAY_S3_ENDPOINT`, `RUNWAY_S3_ACCESS_KEY_ID` and `RUNWAY_S3_SECRET_ACCESS_KEY`.
+- **Mailpit** on `127.0.0.1:8025`, with SMTP on `127.0.0.1:1025`. Every mail the site sends is caught there and nothing leaves the machine.
+- **`runway-api`** from runway's flake on `127.0.0.1:8080` (the Catalogue API) and `127.0.0.1:8081` (the Admin Console). It applies runway's migrations and creates the bucket at start. It is declared one Client, `runway-site`, whose fixed, documented dev key is `cnVud2F5LXNpdGUtZGV2LWtleS0wMTIzNDU2Nzg5YWI` (runway's ADR 0013); the site reads it from `RUNWAY_SITE_CATALOGUE_KEY_FILE`.
+- **The sample catalogue**, once, before the site starts: see below.
+- **`runway-site`** on `127.0.0.1:8082`, with its public URL set to match.
+
+No runway Worker runs, and nothing reaches firstVIEW.
 
 ```sh
-devenv up -d                          # start Postgres in the background
-devenv shell -- psql "$DATABASE_URL"  # open the runway_site database
-devenv down                           # stop it
+devenv up       # or `devenv up -d` in the background, then `devenv down`
 ```
 
 The data lives in `.devenv/state/`, so it survives a restart; remove that directory, with the stack stopped, for a fresh start. There is no Docker.
+
+### The sample catalogue
+
+`scripts/sample-catalogue.sh`, also `nix run .#sample-catalogue`, loads a few Designers and Collections across Seasons, Categories, Genders and Cities, one Image Collection of every kind, and Images of varied aspect ratios whose full and thumbnail Renditions are generated as SVG and stored in RustFS at their sha256. It writes only through runway's own schema and storage, and it is one transaction that inserts the `sample` Source last, so a second run does nothing and a failed one leaves no row behind.
+
+Run it against any runway database and bucket of its own:
+
+```sh
+DATABASE_URL="$RUNWAY_DATABASE_URL" nix run .#sample-catalogue
+devenv up -d && devenv shell -- ./scripts/sample-catalogue.sh   # the tree, not git's
+```
+
+It reads `DATABASE_URL`, `RUNWAY_S3_ENDPOINT`, `RUNWAY_S3_ACCESS_KEY_ID`, `RUNWAY_S3_SECRET_ACCESS_KEY`, and optionally `RUNWAY_S3_REGION` and `RUNWAY_S3_BUCKET` (default `runway`). The VM test of ticket #40 reuses the flake app.
+
+### The manual check
+
+With the stack up, sign up, read the verification mail in Mailpit, verify, sign in, and the Feed lists the sample Images with Rendition URLs that load in a browser:
+
+```sh
+curl -sS -X POST http://127.0.0.1:8082/api/sign-up -H 'content-type: application/json' \
+  -d '{"email":"designer@example.com","display_name":"Designer","password":"a long enough password"}'
+# open http://127.0.0.1:8025, follow the verification link's token to POST /api/verify-email,
+# then POST /api/sign-in, and GET /api/images with the session cookie.
+```
+
+The API's paths and bodies are in the site's OpenAPI description at `http://127.0.0.1:8082/api/openapi.json`.
 
 ## Testing the schema
 
