@@ -498,9 +498,17 @@ pub(crate) fn checked_password(
 }
 
 pub(crate) fn valid_display_name(raw: &str) -> Option<String> {
+    valid_name(raw, 50)
+}
+
+pub(crate) fn valid_board_name(raw: &str) -> Option<String> {
+    valid_name(raw, 100)
+}
+
+fn valid_name(raw: &str, max: usize) -> Option<String> {
     let name: String = raw.trim().nfc().collect();
     let length = name.chars().count();
-    ((1..=50).contains(&length) && !name.chars().any(char::is_control)).then_some(name)
+    ((1..=max).contains(&length) && !name.chars().any(char::is_control)).then_some(name)
 }
 
 // A resend or a reset request that overlaps another for the same User finds

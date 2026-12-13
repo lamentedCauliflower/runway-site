@@ -11,6 +11,7 @@ use tokio::net::TcpListener;
 
 mod accounts;
 mod app;
+mod boards;
 mod catalogue;
 mod csrf;
 mod error;
