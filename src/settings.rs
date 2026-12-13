@@ -64,6 +64,14 @@ pub struct Settings {
     /// `RUNWAY_SITE_SESSION_LIFETIME_SECONDS`, how long a sign-in lasts, at
     /// most the 30 days the schema allows.
     pub session_lifetime_seconds: u64,
+    /// `RUNWAY_SITE_HOUSEKEEPING_INTERVAL_SECONDS`, how often stale rows are
+    /// deleted.
+    pub housekeeping_interval_seconds: u64,
+    /// `RUNWAY_SITE_UNVERIFIED_USER_LIFETIME_SECONDS`, how long a User may stay
+    /// unverified after sign-up.
+    pub unverified_user_lifetime_seconds: i64,
+    /// `RUNWAY_SITE_SENT_MAIL_RETENTION_SECONDS`, how long sent mail is kept.
+    pub sent_mail_retention_seconds: i64,
 }
 
 impl Settings {
@@ -91,6 +99,15 @@ impl Settings {
             argon2_parallelism: number("RUNWAY_SITE_ARGON2_PARALLELISM", 4)?,
             argon2_concurrency: number("RUNWAY_SITE_ARGON2_CONCURRENCY", 4)?,
             session_lifetime_seconds: session_lifetime()?,
+            housekeeping_interval_seconds: interval()?,
+            unverified_user_lifetime_seconds: positive(
+                "RUNWAY_SITE_UNVERIFIED_USER_LIFETIME_SECONDS",
+                7 * 24 * 60 * 60,
+            )?,
+            sent_mail_retention_seconds: positive(
+                "RUNWAY_SITE_SENT_MAIL_RETENTION_SECONDS",
+                7 * 24 * 60 * 60,
+            )?,
         })
     }
 }
@@ -115,6 +132,18 @@ impl std::fmt::Debug for Settings {
             .field("argon2_parallelism", &self.argon2_parallelism)
             .field("argon2_concurrency", &self.argon2_concurrency)
             .field("session_lifetime_seconds", &self.session_lifetime_seconds)
+            .field(
+                "housekeeping_interval_seconds",
+                &self.housekeeping_interval_seconds,
+            )
+            .field(
+                "unverified_user_lifetime_seconds",
+                &self.unverified_user_lifetime_seconds,
+            )
+            .field(
+                "sent_mail_retention_seconds",
+                &self.sent_mail_retention_seconds,
+            )
             .finish()
     }
 }
@@ -129,6 +158,24 @@ fn session_lifetime() -> Result<u64> {
         bail!("{name} must be between 1 and {MAX} seconds, 30 days");
     }
     Ok(seconds)
+}
+
+// A pass interval of zero would spin the task, so it is at least one second.
+fn interval() -> Result<u64> {
+    let name = "RUNWAY_SITE_HOUSEKEEPING_INTERVAL_SECONDS";
+    let seconds: u64 = number(name, 60 * 60)?;
+    if seconds == 0 {
+        bail!("{name} must be at least 1 second");
+    }
+    Ok(seconds)
+}
+
+fn positive(name: &str, default: i64) -> Result<i64> {
+    let value = number(name, default)?;
+    if value < 1 {
+        bail!("{name} must be at least 1 second");
+    }
+    Ok(value)
 }
 
 fn required(name: &str) -> Result<String> {

@@ -202,6 +202,9 @@ impl Api {
             argon2_parallelism: 1,
             argon2_concurrency: 4,
             session_lifetime_seconds: 30 * 24 * 60 * 60,
+            housekeeping_interval_seconds: 60 * 60,
+            unverified_user_lifetime_seconds: 7 * 24 * 60 * 60,
+            sent_mail_retention_seconds: 7 * 24 * 60 * 60,
         };
         configure(&mut settings);
         let state = Arc::new(AppState::start(pool, settings).expect("the backend starts"));

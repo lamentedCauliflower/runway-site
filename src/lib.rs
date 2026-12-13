@@ -13,6 +13,7 @@ mod accounts;
 mod app;
 mod csrf;
 mod error;
+pub mod housekeeping;
 mod mail;
 mod openapi;
 mod sessions;
