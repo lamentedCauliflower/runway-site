@@ -84,14 +84,11 @@ async fn a_password_equal_to_the_email_address_or_its_local_part_is_refused() {
 }
 
 #[tokio::test]
-async fn a_password_equal_to_or_containing_the_site_name_is_refused() {
+async fn a_password_equal_to_the_site_name_is_refused() {
     let env = fresh_env().await;
     let api = Api::start(&env).await;
 
     let (status, body) = refusal(&api, "runway-site").await;
-    assert_too_common(status, &body);
-
-    let (status, body) = refusal(&api, "runway-site-runway-site").await;
     assert_too_common(status, &body);
     assert!(
         body["error"]["message"]
@@ -99,6 +96,10 @@ async fn a_password_equal_to_or_containing_the_site_name_is_refused() {
             .is_some_and(|message| message.contains("site's name")),
         "the reason names the site: {body}"
     );
+
+    // Only the whole name is refused; a password that merely contains it is not.
+    let response = sign_up(&api, "ada@example.com", "runway-site-runway-site").await;
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
 }
 
 #[tokio::test]

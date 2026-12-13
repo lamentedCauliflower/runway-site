@@ -237,7 +237,7 @@ fn too_common(refusal: Refusal) -> Response {
                 .to_string()
         }
         Refusal::SiteName => {
-            format!("the password must not be the site's name, {SITE_NAME}, or contain it")
+            format!("the password must not be the site's name, {SITE_NAME}")
         }
         Refusal::Email => {
             "the password must not be your email address or its local part".to_string()

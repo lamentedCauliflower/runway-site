@@ -67,7 +67,7 @@ impl Blocklist {
 pub enum Refusal {
     /// The whole password is on the bundled blocklist.
     Listed,
-    /// The password is the site's name, or contains it.
+    /// The whole password is the site's name.
     SiteName,
     /// The password is the User's email address or its local part.
     Email,
@@ -84,15 +84,15 @@ pub fn normalise(raw: &str) -> String {
 /// Why the site refuses this password, if it does.
 ///
 /// The password is compared whole against the list, never as a fragment of
-/// itself, and also refused when it is the site's name (or contains it) and
-/// when it is the User's email address or that address's local part.
+/// itself, and also refused when it is the site's name and when it is the
+/// User's email address or that address's local part.
 #[must_use]
 pub fn refusal(blocklist: &Blocklist, password: &str, email: &str) -> Option<Refusal> {
     let folded = normalise(password);
     if blocklist.contains(&folded) {
         return Some(Refusal::Listed);
     }
-    if folded.contains(&normalise(SITE_NAME)) {
+    if folded == normalise(SITE_NAME) {
         return Some(Refusal::SiteName);
     }
     let address = normalise(email.trim());
@@ -140,15 +140,21 @@ mod tests {
     }
 
     #[test]
-    fn the_site_name_is_refused_even_inside_a_longer_password() {
+    fn the_site_name_is_refused() {
         let list = blocklist();
         assert_eq!(
             refusal(&list, "runway-site", "ada@example.com"),
             Some(Refusal::SiteName)
         );
         assert_eq!(
-            refusal(&list, "Runway-Site-Runway-Site", "ada@example.com"),
-            Some(Refusal::SiteName)
+            refusal(&list, "Runway-Site", "ada@example.com"),
+            Some(Refusal::SiteName),
+            "the comparison is case-folded"
+        );
+        assert_eq!(
+            refusal(&list, "runway-site-runway-site", "ada@example.com"),
+            None,
+            "only the whole site name is refused, not a password that contains it"
         );
     }
 
