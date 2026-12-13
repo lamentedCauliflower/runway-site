@@ -5,8 +5,9 @@ use utoipa::openapi::OpenApi as Document;
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
 
 use crate::accounts::{
-    Accepted, ConfirmEmailChangeRequest, EmailChangeRequest, EmailChanged, ResendRequest,
-    SignUpRequest, Verified, VerifyEmailRequest,
+    Accepted, ConfirmEmailChangeRequest, ConfirmPasswordResetRequest, EmailChangeRequest,
+    EmailChanged, PasswordReset, PasswordResetRequest, ResendRequest, SignUpRequest, Verified,
+    VerifyEmailRequest,
 };
 use crate::catalogue::{
     CityItem, CityList, CollectionItem, DesignerItem, ImageCollectionItem, ImageItem, ImageList,
@@ -21,12 +22,14 @@ use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
     info(
         title = "runway-site API",
         version = "0.1.0",
-        description = "The site's JSON API. Sign-up, sign-in, verification and the OpenAPI document are readable without sign-in; every other path needs the session cookie. An unsafe request must have a JSON body and a same-origin Sec-Fetch-Site or Origin header."
+        description = "The site's JSON API. Sign-up, sign-in, verification, password reset and the OpenAPI document are readable without sign-in; every other path needs the session cookie. An unsafe request must have a JSON body and a same-origin Sec-Fetch-Site or Origin header."
     ),
     paths(
         crate::accounts::sign_up,
         crate::accounts::verify_email,
         crate::accounts::resend,
+        crate::accounts::request_password_reset,
+        crate::accounts::confirm_password_reset,
         crate::sessions::sign_in,
         crate::sessions::sign_out,
         crate::sessions::me,
@@ -41,6 +44,9 @@ use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
         SignUpRequest,
         VerifyEmailRequest,
         ResendRequest,
+        PasswordResetRequest,
+        ConfirmPasswordResetRequest,
+        PasswordReset,
         Accepted,
         Verified,
         SignInRequest,

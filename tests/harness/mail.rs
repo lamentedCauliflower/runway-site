@@ -112,12 +112,12 @@ impl MailSink {
     }
 }
 
-/// The token in a verification body's link, as the test reads and follows it.
-pub fn verification_token(body: &str) -> String {
+/// The token in a mail body's link, as the test reads and follows it.
+pub fn link_token(body: &str) -> String {
     body.split("#token=")
         .nth(1)
         .and_then(|rest| rest.split(['\r', '\n', ' ', ')']).next())
-        .expect("the mail holds a verification link")
+        .expect("the mail holds a link")
         .to_string()
 }
 

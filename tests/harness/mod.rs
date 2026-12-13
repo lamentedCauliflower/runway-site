@@ -381,7 +381,7 @@ pub async fn sign_up_verify_sign_in(
         .mail()
         .wait_for(email, std::time::Duration::from_secs(10))
         .await;
-    let token = mail::verification_token(&mail.body);
+    let token = mail::link_token(&mail.body);
     let response = client()
         .post(api.url("/api/verify-email"))
         .json(&json!({ "token": token }))
