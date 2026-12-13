@@ -94,12 +94,20 @@ async fn the_last_page_of_designers_has_no_next_cursor() {
 async fn a_search_is_forwarded_to_the_catalogue() {
     let env = fresh_env().await;
     let catalogue = FakeCatalogue::start().await;
-    catalogue.set_designers(vec![designer(7, "Chanel"), designer(8, "Channel")]);
+    catalogue.set_designers(vec![
+        designer_with_cover(7, "Chanel", Some(&image(21))),
+        designer(8, "Channel"),
+    ]);
     let api = api_with_catalogue(&env, &catalogue).await;
     let user = signed_in_user(&api).await;
 
     let page = designers(&user, &api, "?q=chanell").await;
     assert_eq!(page["items"][0]["name"], "Chanel", "closest name first");
+    assert_eq!(
+        page["items"][0]["cover"]["id"], 21,
+        "a search carries Covers"
+    );
+    assert!(page["items"][1]["cover"].is_null());
     assert_eq!(
         catalogue.requests()[0].param("q"),
         Some("chanell"),
