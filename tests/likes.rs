@@ -5,9 +5,11 @@
 mod harness;
 
 use harness::catalogue::{FakeCatalogue, image};
-use harness::{Api, SignedInUser, api_with_catalogue, fresh_env, signed_in_user};
+use harness::{Api, SignedInUser, TestEnv, api_with_catalogue, fresh_env, signed_in_user};
 use reqwest::StatusCode;
 use serde_json::Value;
+use sqlx::PgPool;
+use sqlx::postgres::PgPoolOptions;
 
 async fn get_likes(user: &SignedInUser, api: &Api, query: &str) -> Value {
     let response = user
@@ -27,6 +29,35 @@ fn image_ids(page: &Value) -> Vec<i64> {
         .iter()
         .map(|item| item["id"].as_i64().expect("an Image id"))
         .collect()
+}
+
+async fn pool(env: &TestEnv) -> PgPool {
+    PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&env.database_url)
+        .await
+        .expect("open the test database")
+}
+
+async fn user_id(pool: &PgPool, email: &str) -> i64 {
+    sqlx::query_scalar("SELECT id FROM site_user WHERE email = $1")
+        .bind(email)
+        .fetch_one(pool)
+        .await
+        .expect("the User's id")
+}
+
+async fn like_at(pool: &PgPool, user: i64, image: i64, liked_at: &str) {
+    sqlx::query(
+        "INSERT INTO image_like (user_id, image_id, liked_at)
+         VALUES ($1, $2, $3::timestamptz)",
+    )
+    .bind(user)
+    .bind(image)
+    .bind(liked_at)
+    .execute(pool)
+    .await
+    .expect("seed a Like at a known time");
 }
 
 #[tokio::test]
@@ -58,4 +89,38 @@ async fn liking_twice_makes_one_like_and_unliking_twice_is_fine() {
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
     }
     assert!(image_ids(&get_likes(&user, &api, "").await).is_empty());
+}
+
+#[tokio::test]
+async fn the_likes_list_is_newest_first_and_pages_by_cursor() {
+    let env = fresh_env().await;
+    let catalogue = FakeCatalogue::start().await;
+    catalogue.set_images(vec![image(1), image(2), image(3), image(4), image(5)]);
+    let api = api_with_catalogue(&env, &catalogue).await;
+    let user = signed_in_user(&api).await;
+
+    let pool = pool(&env).await;
+    let id = user_id(&pool, &user.email).await;
+    for (image, liked_at) in [
+        (1, "2026-01-01 09:00:00+00"),
+        (2, "2026-01-02 09:00:00+00"),
+        (3, "2026-01-03 09:00:00+00"),
+        (4, "2026-01-04 09:00:00+00"),
+        (5, "2026-01-05 09:00:00+00"),
+    ] {
+        like_at(&pool, id, image, liked_at).await;
+    }
+    pool.close().await;
+
+    let first = get_likes(&user, &api, "?limit=2").await;
+    assert_eq!(image_ids(&first), vec![5, 4], "newest first");
+    let cursor = first["next_cursor"].as_str().expect("a next cursor");
+
+    let second = get_likes(&user, &api, &format!("?limit=2&cursor={cursor}")).await;
+    assert_eq!(image_ids(&second), vec![3, 2]);
+    let cursor = second["next_cursor"].as_str().expect("a next cursor");
+
+    let third = get_likes(&user, &api, &format!("?limit=2&cursor={cursor}")).await;
+    assert_eq!(image_ids(&third), vec![1]);
+    assert!(third["next_cursor"].is_null(), "the last page ends");
 }
