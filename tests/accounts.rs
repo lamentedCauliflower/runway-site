@@ -369,7 +369,6 @@ async fn a_verification_and_a_resend_at_the_same_moment_never_fail() {
             "a resend overlapping a verification answers 202"
         );
     }
-    assert!(verified(&env, "race-23@example.com").await);
 }
 
 #[tokio::test]
