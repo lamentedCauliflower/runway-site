@@ -73,8 +73,9 @@ pub enum Refusal {
     Email,
 }
 
-/// The password as it is compared: NFC, counting code points, then folded so a
-/// case variant of a listed password is refused too.
+/// The password as it is compared: NFC then default case folded, so a case
+/// variant of a listed password is refused too. The length check is the
+/// caller's, in [`PASSWORD_MIN`] code points.
 #[must_use]
 pub fn normalise(raw: &str) -> String {
     let normalised: String = raw.nfc().collect();

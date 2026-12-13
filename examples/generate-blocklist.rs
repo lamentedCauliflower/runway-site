@@ -8,10 +8,9 @@
 use std::collections::BTreeSet;
 use std::io::{self, BufWriter, Read, Write};
 
-use caseless::default_case_fold_str;
 use unicode_normalization::UnicodeNormalization;
 
-use runway_site::passwords::PASSWORD_MIN;
+use runway_site::passwords::{PASSWORD_MIN, normalise};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut source = String::new();
@@ -21,7 +20,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .lines()
         .filter_map(|line| {
             let normalised: String = line.nfc().collect();
-            (normalised.chars().count() >= PASSWORD_MIN).then(|| default_case_fold_str(&normalised))
+            (normalised.chars().count() >= PASSWORD_MIN).then(|| normalise(&normalised))
         })
         .collect();
 

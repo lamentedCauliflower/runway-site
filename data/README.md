@@ -1,8 +1,9 @@
 # The password blocklist
 
-`blocklist.txt` holds the passwords the site refuses at sign-up, on a password
-reset and on a password change. It is bundled into the binary with
-`include_str!`, so neither the build nor the tests need the network.
+`blocklist.txt` holds the passwords the site refuses at sign-up. A password
+reset and a password change (#24, #25) will reuse the same check. It is bundled
+into the binary with `include_str!`, so neither the build nor the tests need the
+network.
 
 - **Source:** SecLists, `Passwords/Common-Credentials/Pwdb_top-10000000.txt`,
   from [ignis-sec/Pwdb-Public](https://github.com/ignis-sec/Pwdb-Public) ("1
@@ -27,9 +28,11 @@ reset and on a password change. It is bundled into the binary with
   ```
 
   It downloads the pinned source, checks its sha256, and pipes it through
-  `examples/generate-blocklist.rs`, the same NFC and case-folding code the
-  server uses, so a run reproduces this file byte for byte or fails. Pass a
-  path to write somewhere other than `data/blocklist.txt`.
+  `examples/generate-blocklist.rs`, which calls the server's own
+  `passwords::normalise`, so a run reproduces this file byte for byte or fails.
+  Pass `--update` to replace this file with the generated one deliberately, and
+  a path after it to write somewhere else (a plain run only writes such a copy
+  when it reproduces this file).
 
 The check compares the whole password, after NFC and case folding, with these
 entries; a password that only contains a listed one is not refused for that.
