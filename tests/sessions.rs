@@ -5,7 +5,7 @@ mod harness;
 
 use std::time::Duration;
 
-use harness::mail::verification_token;
+use harness::mail::link_token;
 use harness::{Api, TestEnv, client, fresh_env, sign_up_verify_sign_in};
 use reqwest::header::{CONTENT_TYPE, COOKIE, ORIGIN, SET_COOKIE};
 use reqwest::{Response, StatusCode};
@@ -71,7 +71,7 @@ async fn sign_up_verify_sign_in_me_sign_out_and_me_again() {
 
     assert_eq!(sign_up(&api, email).await.status(), StatusCode::ACCEPTED);
     let mail = api.mail().wait_for(email, Duration::from_secs(10)).await;
-    let token = verification_token(&mail.body);
+    let token = link_token(&mail.body);
     assert_eq!(
         post_json(&api, "/api/verify-email", json!({ "token": token }))
             .await

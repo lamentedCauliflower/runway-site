@@ -298,7 +298,8 @@ async fn a_reset_for_an_unverified_user_verifies_them() {
         .status(),
         StatusCode::ACCEPTED
     );
-    api.mail().wait_for(email, Duration::from_secs(10)).await;
+    let verification = api.mail().wait_for(email, Duration::from_secs(10)).await;
+    let verification_token = link_token(&verification.body);
     assert_eq!(
         sign_in(&api, email, OLD_PASSWORD).await,
         StatusCode::FORBIDDEN,
@@ -313,6 +314,20 @@ async fn a_reset_for_an_unverified_user_verifies_them() {
         StatusCode::OK,
         "the reset verified the address"
     );
+
+    // The verification mail a Verified User cannot follow any more is a used
+    // link, not a server fault.
+    let (status, body) = body(
+        post_json(
+            &api,
+            "/api/verify-email",
+            json!({ "token": verification_token }),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(parsed(&body)["error"]["code"], "invalid_token");
 }
 
 #[tokio::test]

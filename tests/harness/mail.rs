@@ -121,11 +121,6 @@ pub fn link_token(body: &str) -> String {
         .to_string()
 }
 
-/// The token in a verification body's link.
-pub fn verification_token(body: &str) -> String {
-    link_token(body)
-}
-
 async fn serve(stream: TcpStream, mail: Arc<Mutex<Vec<CapturedMail>>>) {
     let (read, mut write) = stream.into_split();
     let mut reader = BufReader::new(read);

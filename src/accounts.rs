@@ -1,4 +1,4 @@
-//! Signing up and verifying an email address.
+//! Signing up, verifying an email address and resetting a forgotten password.
 //!
 //! Sign-up hashes the password and writes exactly one mail in one transaction,
 //! whether or not the address already has an account, so neither the answer nor
@@ -604,6 +604,12 @@ async fn store_password_reset(
     .bind(token_hash(token))
     .fetch_one(&mut *tx)
     .await?;
+    // 0003 refuses to mark a link used once its User is Verified, so the
+    // verification mail the reset made unusable goes instead of answering 500.
+    sqlx::query("DELETE FROM email_verification_link WHERE user_id = $1")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
     sqlx::query("INSERT INTO site_user_verified (user_id) VALUES ($1) ON CONFLICT DO NOTHING")
         .bind(user_id)
         .execute(&mut *tx)
