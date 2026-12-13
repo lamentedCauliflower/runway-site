@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use anyhow::Context;
 use axum::Json;
-use axum::extract::{Extension, Query, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use rand_core::{OsRng, RngCore};
@@ -83,6 +83,36 @@ pub struct DesignerItem {
     pub id: i64,
     /// The Designer's name as the catalogue stores it.
     pub name: String,
+}
+
+/// A page of Designers and where to continue.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct DesignerList {
+    /// The page's Designers, in the Catalogue API's order.
+    pub items: Vec<DesignerItem>,
+    /// The Catalogue API's opaque cursor of the next page, or `null` on the
+    /// last page.
+    pub next_cursor: Option<String>,
+}
+
+/// One Designer with its Collections, newest Season first.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct DesignerDetail {
+    /// The surviving Designer's id, which a merged Designer's id resolves to.
+    pub id: i64,
+    /// The Designer's name as the catalogue stores it.
+    pub name: String,
+    /// The visible Collections, newest Season first.
+    pub collections: Vec<CollectionItem>,
+}
+
+/// The Designer index's query: the search text and the Catalogue API's cursor.
+#[derive(Debug, Deserialize)]
+pub struct DesignerQuery {
+    /// Search text; the Catalogue API ranks the closest name first.
+    pub q: Option<String>,
+    /// The Catalogue API's opaque cursor of the previous page's `next_cursor`.
+    pub cursor: Option<String>,
 }
 
 /// A Collection's Season: the year and its term.
@@ -444,6 +474,92 @@ pub async fn images(
         })
     });
     Json(page).into_response()
+}
+
+/// The A to Z Designer index, or the Designers closest to `q`, paged by the
+/// Catalogue API's cursor.
+///
+/// # Errors
+/// Returns 502 when the Catalogue API fails and 504 when it times out.
+#[utoipa::path(
+    get,
+    path = "/api/designers",
+    params(
+        ("q" = Option<String>, Query, description = "Search text; the Catalogue API ranks the closest name first."),
+        ("cursor" = Option<String>, Query, description = "The Catalogue API's opaque cursor of the previous page's next_cursor; absent for the first page."),
+    ),
+    responses(
+        (status = 200, description = "A page of Designers", body = DesignerList),
+        (status = 401, description = "No live session", body = ErrorBody),
+        (status = 502, description = "The Catalogue API failed", body = ErrorBody),
+        (status = 504, description = "The Catalogue API timed out", body = ErrorBody)
+    ),
+    security(("session" = []))
+)]
+pub async fn designers(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<DesignerQuery>,
+) -> Response {
+    let mut params = Vec::new();
+    if let Some(q) = query.q.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
+        params.push(("q", q.to_string()));
+    }
+    if let Some(cursor) = query.cursor {
+        params.push(("cursor", cursor));
+    }
+    match state
+        .catalogue
+        .get::<DesignerList>("/v1/designers", &params)
+        .await
+    {
+        Ok(page) => Json(page).into_response(),
+        Err(err) => failed(err),
+    }
+}
+
+/// One Designer with its Collections, newest Season first. A merged id answers
+/// with its survivor; an unknown or Hidden one is 404.
+///
+/// # Errors
+/// Returns 404 when the Catalogue API does not know the Designer, 502 when it
+/// fails and 504 when it times out.
+#[utoipa::path(
+    get,
+    path = "/api/designers/{id}",
+    params(
+        ("id" = i64, Path, description = "The Designer's id; a merged id answers with its survivor."),
+    ),
+    responses(
+        (status = 200, description = "The Designer and its Collections", body = DesignerDetail),
+        (status = 401, description = "No live session", body = ErrorBody),
+        (status = 404, description = "The Designer is unknown or Hidden", body = ErrorBody),
+        (status = 502, description = "The Catalogue API failed", body = ErrorBody),
+        (status = 504, description = "The Catalogue API timed out", body = ErrorBody)
+    ),
+    security(("session" = []))
+)]
+pub async fn designer(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    // Parsing here keeps a path from reaching another Catalogue API endpoint.
+    let Ok(id) = id.parse::<i64>() else {
+        return unknown_designer();
+    };
+    match state
+        .catalogue
+        .get::<DesignerDetail>(&format!("/v1/designers/{id}"), &[])
+        .await
+    {
+        Ok(detail) => Json(detail).into_response(),
+        Err(CatalogueError::Failure(StatusCode::NOT_FOUND)) => unknown_designer(),
+        Err(err) => failed(err),
+    }
+}
+
+fn unknown_designer() -> Response {
+    error::fail(
+        StatusCode::NOT_FOUND,
+        "not_found",
+        "the Designer does not exist",
+    )
 }
 
 /// The City filter's values, from the Catalogue API.
