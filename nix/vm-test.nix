@@ -8,10 +8,11 @@
 # link, signs in, reads the Feed, Likes an Image, creates a Board, Saves the
 # Image to it, and reads the Board and the Likes back with the Image's marks.
 #
-# A NixOS test's guest is on its own virtual network, with no default route, so
-# nothing in the test reaches a host on the internet; the script asserts the
-# absent route. The secrets are written under /run at boot, as an Operator's
-# are, so neither enters the Nix store.
+# The guest reaches no host on the internet: QEMU's user-mode network routes
+# nothing out of the guest, DHCP is off, and the script asserts that no default
+# route exists. The test's own VLAN is the driver's, not the site's. The
+# secrets are written under /run at boot, as an Operator's are, so neither
+# enters the Nix store.
 {
   pkgs,
   runway,
@@ -20,7 +21,7 @@
 let
   system = pkgs.stdenv.hostPlatform.system;
 
-  sampleCatalogue = self.packages.${system}.sample-catalogue;
+  sampleCatalogue = pkgs.lib.getExe self.packages.${system}.sample-catalogue;
 
   # The test's own values, not an Operator's: a client key of 32 zero bytes in
   # base64url, and RustFS's secret. The same files runway and the site read.
@@ -32,7 +33,7 @@ pkgs.testers.runNixOSTest {
   name = "runway-site";
 
   nodes.machine =
-    { pkgs, ... }:
+    { lib, pkgs, ... }:
     {
       imports = [
         runway.nixosModules.default
@@ -101,6 +102,11 @@ pkgs.testers.runNixOSTest {
       # Argon2id hashes at sign-up and sign-in, and the rest of the stack, want
       # more than the test's default 1 GiB.
       virtualisation.memorySize = 2048;
+
+      # Nothing leaves the guest: QEMU's user-mode network routes no packet out,
+      # and no interface takes an address over DHCP, so no default route exists.
+      virtualisation.restrictNetwork = true;
+      networking.useDHCP = lib.mkForce false;
     };
 
   testScript = ''
@@ -140,8 +146,8 @@ pkgs.testers.runNixOSTest {
         "DATABASE_URL='postgres:///runway?host=/run/postgresql&user=postgres' "
         "RUNWAY_S3_ENDPOINT='http://127.0.0.1:9000' "
         "RUNWAY_S3_ACCESS_KEY_ID='runway' "
-        "RUNWAY_S3_SECRET_ACCESS_KEY=%s " % shlex.quote(s3Secret)
-        + "${sampleCatalogue}"
+        "RUNWAY_S3_SECRET_ACCESS_KEY=${pkgs.lib.escapeShellArg s3Secret} "
+        "${sampleCatalogue}"
     )
 
     machine.wait_for_unit("runway-site.service")
