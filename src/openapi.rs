@@ -5,14 +5,16 @@ use utoipa::openapi::OpenApi as Document;
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
 
 use crate::accounts::{
-    Accepted, ConfirmEmailChangeRequest, EmailChangeRequest, EmailChanged, ResendRequest,
-    SignUpRequest, Verified, VerifyEmailRequest,
+    Accepted, ConfirmEmailChangeRequest, ConfirmPasswordResetRequest, EmailChangeRequest,
+    EmailChanged, PasswordReset, PasswordResetRequest, ResendRequest, SignUpRequest, Verified,
+    VerifyEmailRequest,
 };
 use crate::catalogue::{
     CityItem, CityList, CollectionDetail, CollectionItem, DesignerItem, ImageCollectionItem,
     ImageItem, ImageList, ImageRendition, ImageRenditions, SeasonItem,
 };
 use crate::error::{ErrorBody, ErrorDetail};
+use crate::me::{ChangePasswordRequest, DeleteAccountRequest, DisplayNameRequest};
 use crate::passwords::PASSWORD_GUIDANCE;
 use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
 
@@ -21,19 +23,27 @@ use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
     info(
         title = "runway-site API",
         version = "0.1.0",
-        description = "The site's JSON API. Sign-up, sign-in, verification and the OpenAPI document are readable without sign-in; every other path needs the session cookie. An unsafe request must have a JSON body and a same-origin Sec-Fetch-Site or Origin header."
+        description = "The site's JSON API. Sign-up, sign-in, verification, password reset and the OpenAPI document are readable without sign-in; every other path needs the session cookie. An unsafe request must have a JSON body and a same-origin Sec-Fetch-Site or Origin header."
     ),
     paths(
         crate::accounts::sign_up,
         crate::accounts::verify_email,
         crate::accounts::resend,
+        crate::accounts::request_password_reset,
+        crate::accounts::confirm_password_reset,
         crate::sessions::sign_in,
         crate::sessions::sign_out,
         crate::sessions::me,
+        crate::me::change_display_name,
+        crate::me::change_password,
+        crate::me::delete_account,
         crate::catalogue::images,
         crate::catalogue::image,
         crate::catalogue::image_collection_images,
         crate::catalogue::collection,
+        crate::catalogue::like_image,
+        crate::catalogue::unlike_image,
+        crate::catalogue::likes,
         crate::catalogue::cities,
         crate::accounts::request_email_change,
         crate::accounts::confirm_email_change
@@ -44,10 +54,16 @@ use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
         SignUpRequest,
         VerifyEmailRequest,
         ResendRequest,
+        PasswordResetRequest,
+        ConfirmPasswordResetRequest,
+        PasswordReset,
         Accepted,
         Verified,
         SignInRequest,
         SignedInUser,
+        DisplayNameRequest,
+        ChangePasswordRequest,
+        DeleteAccountRequest,
         ImageItem,
         ImageList,
         ImageCollectionItem,

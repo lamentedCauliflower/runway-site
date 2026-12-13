@@ -206,6 +206,9 @@ impl Api {
             argon2_parallelism: 1,
             argon2_concurrency: 4,
             session_lifetime_seconds: 30 * 24 * 60 * 60,
+            housekeeping_interval_seconds: 60 * 60,
+            unverified_user_lifetime_seconds: 7 * 24 * 60 * 60,
+            sent_mail_retention_seconds: 7 * 24 * 60 * 60,
             catalogue_url: "http://127.0.0.1:1".to_string(),
             catalogue_key_file: None,
             catalogue_timeout_ms: 500,
@@ -379,7 +382,7 @@ pub async fn sign_up_verify_sign_in(
         .mail()
         .wait_for(email, std::time::Duration::from_secs(10))
         .await;
-    let token = mail::verification_token(&mail.body);
+    let token = mail::link_token(&mail.body);
     let response = client()
         .post(api.url("/api/verify-email"))
         .json(&json!({ "token": token }))

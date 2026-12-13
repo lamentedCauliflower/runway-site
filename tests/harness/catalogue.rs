@@ -88,6 +88,7 @@ impl FakeCatalogue {
                 get(image_collection_images),
             )
             .route("/v1/collections/{id}", get(collection_by_id))
+            .route("/v1/images/batch", get(batch))
             .route("/v1/cities", get(cities))
             .with_state(Arc::clone(&inner));
         tokio::spawn(async move {
@@ -251,6 +252,35 @@ async fn collection_by_id(
         Some(collection) => Json(collection).into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
     }
+}
+
+async fn batch(
+    State(inner): State<Arc<Inner>>,
+    headers: HeaderMap,
+    Query(query): Query<Vec<(String, String)>>,
+) -> Response {
+    record(&inner, "/v1/images/batch", &headers, query.clone());
+    if *inner.hang.lock().expect("the hang flag") {
+        tokio::time::sleep(HANG).await;
+    }
+    if *inner.fail.lock().expect("the failure flag") {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    let ids: Vec<i64> = query
+        .iter()
+        .find(|(name, _)| name == "ids")
+        .map(|(_, value)| value.split(',').filter_map(|id| id.parse().ok()).collect())
+        .unwrap_or_default();
+    let images = inner.images.lock().expect("the images").0.clone();
+    let mut items = Vec::new();
+    let mut missing = Vec::new();
+    for id in ids {
+        match images.iter().find(|image| image["id"] == id) {
+            Some(image) => items.push(image.clone()),
+            None => missing.push(id),
+        }
+    }
+    Json(json!({ "items": items, "missing": missing })).into_response()
 }
 
 async fn cities(

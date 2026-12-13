@@ -6,7 +6,7 @@ mod harness;
 
 use std::time::Duration;
 
-use harness::mail::verification_token;
+use harness::mail::link_token;
 use harness::{Api, TestEnv, client, fresh_env};
 use reqwest::{Response, StatusCode};
 use serde_json::{Value, json};
@@ -100,7 +100,7 @@ async fn sign_up_mails_a_link_that_makes_the_user_verified() {
         mail.body
     );
 
-    let token = verification_token(&mail.body);
+    let token = link_token(&mail.body);
     let (status, _) =
         body(post_json(&api, "/api/verify-email", json!({ "token": token })).await).await;
     assert_eq!(status, StatusCode::OK);
@@ -159,7 +159,7 @@ async fn resend_answers_the_same_for_known_unknown_and_verified_and_only_the_unv
         .mail()
         .wait_for("verified@example.com", Duration::from_secs(10))
         .await;
-    let token = verification_token(&mail.body);
+    let token = link_token(&mail.body);
     let (status, _) =
         body(post_json(&api, "/api/verify-email", json!({ "token": token })).await).await;
     assert_eq!(status, StatusCode::OK);
@@ -215,7 +215,7 @@ async fn resend_answers_the_same_for_known_unknown_and_verified_and_only_the_unv
         "the unverified address gets a fresh link"
     );
     let fresh = mails.last().expect("the fresh mail");
-    let fresh_token = verification_token(&fresh.body);
+    let fresh_token = link_token(&fresh.body);
     assert_ne!(fresh_token, token, "the fresh link replaces the old one");
 
     // Give the sender time to show it sends nothing to the other two.
@@ -298,7 +298,7 @@ async fn concurrent_resends_all_answer_the_same_and_leave_a_working_link() {
             .to(email)
             .await
             .into_iter()
-            .map(|mail| verification_token(&mail.body))
+            .map(|mail| link_token(&mail.body))
             .find(|token| hex::encode(Sha256::digest(token.as_bytes())) == stored)
         {
             break token;
@@ -331,7 +331,7 @@ async fn a_verification_and_a_resend_at_the_same_moment_never_fail() {
             StatusCode::ACCEPTED
         );
         let mail = api.mail().wait_for(&email, Duration::from_secs(10)).await;
-        let token = verification_token(&mail.body);
+        let token = link_token(&mail.body);
 
         let verify_url = api.url("/api/verify-email");
         let resend_url = api.url("/api/verify-email/resend");
@@ -514,7 +514,7 @@ async fn only_the_hash_of_a_token_reaches_the_link_table() {
         .mail()
         .wait_for("ada@example.com", Duration::from_secs(10))
         .await;
-    let token = verification_token(&mail.body);
+    let token = link_token(&mail.body);
     let expected = hex::encode(Sha256::digest(token.as_bytes()));
 
     let pool = pool(&env).await;
