@@ -14,6 +14,7 @@ mod app;
 mod catalogue;
 mod csrf;
 mod error;
+pub mod housekeeping;
 mod mail;
 mod openapi;
 pub mod passwords;
