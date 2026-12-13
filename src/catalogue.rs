@@ -60,7 +60,8 @@ pub struct ImageCollectionItem {
     pub kind: String,
 }
 
-/// A Collection inside an Image item, which carries no Cover.
+/// A Collection, in an Image item or a Designer's page, which carries no
+/// Cover.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct CollectionItem {
     /// The Collection's id, which a merged id resolves to.
