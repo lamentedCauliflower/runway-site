@@ -5,7 +5,10 @@
 mod harness;
 
 use harness::catalogue::{FakeCatalogue, image};
-use harness::{Api, SignedInUser, TestEnv, api_with_catalogue, fresh_env, signed_in_user};
+use harness::{
+    Api, SignedInUser, TestEnv, api_with_catalogue, fresh_env, sign_up_verify_sign_in,
+    signed_in_user,
+};
 use reqwest::StatusCode;
 use serde_json::Value;
 use sqlx::PgPool;
@@ -156,4 +159,49 @@ async fn a_missing_image_is_left_out_but_its_like_keeps_the_cursor_going() {
     catalogue.set_images(vec![image(1), image(2), image(3)]);
     let back = get_likes(&user, &api, "?limit=100").await;
     assert_eq!(image_ids(&back), vec![3, 2, 1], "the unhidden Image is back");
+}
+
+#[tokio::test]
+async fn likes_are_per_user_and_a_malformed_cursor_is_400() {
+    let env = fresh_env().await;
+    let catalogue = FakeCatalogue::start().await;
+    catalogue.set_images(vec![image(1), image(2), image(3)]);
+    let api = api_with_catalogue(&env, &catalogue).await;
+    let ada = signed_in_user(&api).await;
+    let grace = sign_up_verify_sign_in(
+        &api,
+        "grace@example.com",
+        "Grace",
+        "correct horse battery staple",
+    )
+    .await;
+
+    let pool = pool(&env).await;
+    let ada_id = user_id(&pool, &ada.email).await;
+    let grace_id = user_id(&pool, &grace.email).await;
+    like_at(&pool, ada_id, 1, "2026-01-01 09:00:00+00").await;
+    like_at(&pool, ada_id, 2, "2026-01-02 09:00:00+00").await;
+    like_at(&pool, grace_id, 3, "2026-01-03 09:00:00+00").await;
+    pool.close().await;
+
+    assert_eq!(
+        image_ids(&get_likes(&ada, &api, "").await),
+        vec![2, 1],
+        "only Ada's Likes"
+    );
+    assert_eq!(
+        image_ids(&get_likes(&grace, &api, "").await),
+        vec![3],
+        "only Grace's Likes"
+    );
+
+    let response = ada
+        .client
+        .get(api.url("/api/likes?cursor=not-a-cursor"))
+        .send()
+        .await
+        .expect("GET /api/likes with a bad cursor");
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let body: Value = response.json().await.expect("a JSON error body");
+    assert_eq!(body["error"]["code"], "invalid_cursor");
 }
