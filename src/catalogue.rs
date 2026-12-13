@@ -35,6 +35,11 @@ const LIKES_MAX_LIMIT: i64 = 100;
 /// The Likes one page holds unless asked for another size.
 const LIKES_DEFAULT_LIMIT: i64 = 50;
 
+/// The widest Like time a cursor may name, in microseconds since the epoch,
+/// so a crafted cursor cannot overflow the database's timestamp range.
+const LIKE_CURSOR_MIN: i64 = -200_000_000_000_000_000;
+const LIKE_CURSOR_MAX: i64 = 200_000_000_000_000_000;
+
 /// What the Catalogue API holds of one Image, plus the signed-in User's marks.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct ImageItem {
@@ -796,10 +801,14 @@ fn encode_like_cursor(cursor: &LikeCursor) -> String {
 }
 
 fn decode_like_cursor(value: &str) -> Result<LikeCursor, Response> {
-    hex::decode(value)
+    let cursor: LikeCursor = hex::decode(value)
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .ok_or_else(malformed_cursor)
+        .ok_or_else(malformed_cursor)?;
+    if !(LIKE_CURSOR_MIN..=LIKE_CURSOR_MAX).contains(&cursor.t) || cursor.i <= 0 {
+        return Err(malformed_cursor());
+    }
+    Ok(cursor)
 }
 
 fn decode_cursor(value: &str) -> Result<Cursor, Response> {

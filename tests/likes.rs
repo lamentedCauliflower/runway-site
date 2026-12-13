@@ -215,6 +215,19 @@ async fn likes_are_per_user_and_a_malformed_cursor_is_400() {
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     let body: Value = response.json().await.expect("a JSON error body");
     assert_eq!(body["error"]["code"], "invalid_cursor");
+
+    let outside = hex::encode(br#"{"t":9223372036854775807,"i":1}"#);
+    let response = ada
+        .client
+        .get(api.url(&format!("/api/likes?cursor={outside}")))
+        .send()
+        .await
+        .expect("GET /api/likes with a cursor outside the database's range");
+    assert_eq!(
+        response.status(),
+        StatusCode::BAD_REQUEST,
+        "a cursor outside the database's range is malformed"
+    );
 }
 
 #[tokio::test]
