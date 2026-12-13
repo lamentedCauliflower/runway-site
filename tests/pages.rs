@@ -5,11 +5,12 @@
 mod harness;
 
 use harness::catalogue::{FakeCatalogue, collection, image, image_at};
-use harness::{Api, SignedInUser, TestEnv, api_with_catalogue, client, fresh_env, signed_in_user};
+use harness::{
+    Api, SignedInUser, api_with_catalogue, board, client, fresh_env, like, pool, save,
+    signed_in_user, user_id,
+};
 use reqwest::StatusCode;
 use serde_json::Value;
-use sqlx::PgPool;
-use sqlx::postgres::PgPoolOptions;
 
 async fn get(user: &SignedInUser, api: &Api, path: &str) -> (StatusCode, Value) {
     let response = user
@@ -21,49 +22,6 @@ async fn get(user: &SignedInUser, api: &Api, path: &str) -> (StatusCode, Value) 
     let status = response.status();
     let body = response.json().await.expect("a JSON body");
     (status, body)
-}
-
-async fn pool(env: &TestEnv) -> PgPool {
-    PgPoolOptions::new()
-        .max_connections(1)
-        .connect(&env.database_url)
-        .await
-        .expect("open the test database")
-}
-
-async fn user_id(pool: &PgPool, email: &str) -> i64 {
-    sqlx::query_scalar("SELECT id FROM site_user WHERE email = $1")
-        .bind(email)
-        .fetch_one(pool)
-        .await
-        .expect("the User's id")
-}
-
-async fn like(pool: &PgPool, user: i64, image: i64) {
-    sqlx::query("INSERT INTO image_like (user_id, image_id) VALUES ($1, $2)")
-        .bind(user)
-        .bind(image)
-        .execute(pool)
-        .await
-        .expect("seed a Like");
-}
-
-async fn save(pool: &PgPool, board: i64, image: i64) {
-    sqlx::query("INSERT INTO save (board_id, image_id) VALUES ($1, $2)")
-        .bind(board)
-        .bind(image)
-        .execute(pool)
-        .await
-        .expect("seed a Save");
-}
-
-async fn board(pool: &PgPool, user: i64, name: &str) -> i64 {
-    sqlx::query_scalar("INSERT INTO board (user_id, name) VALUES ($1, $2) RETURNING id")
-        .bind(user)
-        .bind(name)
-        .fetch_one(pool)
-        .await
-        .expect("seed a Board")
 }
 
 #[tokio::test]
@@ -209,6 +167,9 @@ async fn an_unknown_or_hidden_page_is_404() {
         "/api/collections/999",
         "/api/image-collections/999/images",
         "/api/images/999",
+        "/api/collections/not-an-id",
+        "/api/image-collections/not-an-id/images",
+        "/api/images/not-an-id",
     ] {
         let (status, body) = get(&user, &api, path).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
@@ -290,5 +251,15 @@ async fn the_openapi_description_names_the_pages() {
     assert!(
         document["components"]["schemas"]["CollectionDetail"]["properties"]["image_collections"]
             .is_object()
+    );
+    for path in ["/api/image-collections/{id}/images", "/api/images/{id}"] {
+        assert!(
+            document["paths"][path]["get"]["responses"]["500"].is_object(),
+            "{path} documents the database failure it can answer"
+        );
+    }
+    assert!(
+        document["paths"]["/api/collections/{id}"]["get"]["responses"]["500"].is_null(),
+        "the Collection page has no database failure to answer"
     );
 }

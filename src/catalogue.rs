@@ -532,7 +532,8 @@ pub async fn collection(State(state): State<Arc<AppState>>, Path(id): Path<Strin
 ///
 /// # Errors
 /// Returns 400 for a cursor it cannot read, 404 when the Catalogue API knows no
-/// visible Image Collection, 502 when it fails and 504 when it times out.
+/// visible Image Collection, 502 when it fails, 504 when it times out, and 500
+/// when the database fails.
 #[utoipa::path(
     get,
     path = "/api/image-collections/{id}/images",
@@ -546,7 +547,8 @@ pub async fn collection(State(state): State<Arc<AppState>>, Path(id): Path<Strin
         (status = 401, description = "No live session", body = ErrorBody),
         (status = 404, description = "No visible Image Collection with that id", body = ErrorBody),
         (status = 502, description = "The Catalogue API failed", body = ErrorBody),
-        (status = 504, description = "The Catalogue API timed out", body = ErrorBody)
+        (status = 504, description = "The Catalogue API timed out", body = ErrorBody),
+        (status = 500, description = "The request failed", body = ErrorBody)
     ),
     security(("session" = []))
 )]
@@ -594,8 +596,8 @@ pub async fn image_collection_images(
 /// One Image with its Designer, Collection and the signed-in User's marks.
 ///
 /// # Errors
-/// Returns 404 when the Catalogue API knows no visible Image, 502 when it fails
-/// and 504 when it times out.
+/// Returns 404 when the Catalogue API knows no visible Image, 502 when it fails,
+/// 504 when it times out, and 500 when the database fails.
 #[utoipa::path(
     get,
     path = "/api/images/{id}",
@@ -607,7 +609,8 @@ pub async fn image_collection_images(
         (status = 401, description = "No live session", body = ErrorBody),
         (status = 404, description = "No visible Image with that id", body = ErrorBody),
         (status = 502, description = "The Catalogue API failed", body = ErrorBody),
-        (status = 504, description = "The Catalogue API timed out", body = ErrorBody)
+        (status = 504, description = "The Catalogue API timed out", body = ErrorBody),
+        (status = 500, description = "The request failed", body = ErrorBody)
     ),
     security(("session" = []))
 )]
