@@ -303,6 +303,20 @@ impl Drop for Process {
     }
 }
 
+/// Run the binary once with `args` and return what it wrote, for a command that
+/// prints and exits rather than serving.
+pub async fn run_command(env: &TestEnv, args: &[&str]) -> std::process::Output {
+    let mut command = command(env);
+    command
+        .args(args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    tokio::time::timeout(READY_TIMEOUT, command.output())
+        .await
+        .expect("the command exits")
+        .expect("the runway-site command runs")
+}
+
 /// Run the binary once and return what it wrote, for a start that is expected
 /// to fail before it serves.
 pub async fn start_output(env: &TestEnv, envs: &[(&str, &str)]) -> std::process::Output {
