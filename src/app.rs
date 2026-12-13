@@ -1,37 +1,58 @@
 //! The HTTP side of `runway-site`: the `OpenAPI` document and the open
-//! account paths are public, every other `/api` path answers 401, and
+//! account paths are public, the rest of `/api` needs a live session, and
 //! everything outside `/api` is the frontend's.
 
 use std::sync::Arc;
 
 use axum::http::StatusCode;
 use axum::routing::{any, get, post};
-use axum::{Json, Router};
+use axum::{Json, Router, middleware};
 use utoipa::openapi::OpenApi;
 
 use crate::accounts;
+use crate::csrf;
 use crate::error;
 use crate::openapi;
+use crate::sessions;
 use crate::state::AppState;
 
-/// The whole backend. `/api/openapi.json`, sign-up and verification are
-/// public; the rest of `/api` waits for sign-in, which a later ticket adds.
-/// Everything else is a 404 until the frontend is served from the same origin.
+/// The whole backend. `/api/openapi.json`, sign-up, sign-in and verification
+/// are public; the rest of `/api` waits for a live session. Everything else is
+/// a 404 until the frontend is served from the same origin.
 pub fn router(state: Arc<AppState>) -> Router {
+    let signed_in = Router::new()
+        .route("/sign-out", post(sessions::sign_out))
+        .route("/me", get(sessions::me))
+        .route_layer(middleware::from_fn_with_state(
+            Arc::clone(&state),
+            sessions::require_session,
+        ));
+
+    let csrf_state = Arc::clone(&state);
     let api = Router::new()
         .route("/openapi.json", get(document))
         .route("/sign-up", post(accounts::sign_up))
         .route("/verify-email", post(accounts::verify_email))
         .route("/verify-email/resend", post(accounts::resend))
-        .with_state(state)
-        .fallback(any(unauthorized));
+        .route("/sign-in", post(sessions::sign_in))
+        .merge(signed_in)
+        .layer(middleware::from_fn_with_state(
+            Arc::clone(&csrf_state),
+            csrf::guard,
+        ))
+        .fallback(any(unauthorized))
+        .with_state(state);
+
+    // `nest` sends the empty rest path to the top-level fallback, so the API
+    // root needs a route of its own in both spellings, guarded like the rest.
+    let api_root = Router::new()
+        .route("/api", any(unauthorized))
+        .route("/api/", any(unauthorized))
+        .route_layer(middleware::from_fn_with_state(csrf_state, csrf::guard));
 
     Router::new()
         .nest("/api", api)
-        // `nest` sends the empty rest path to the top-level fallback, so the
-        // API root needs a route of its own in both spellings.
-        .route("/api", any(unauthorized))
-        .route("/api/", any(unauthorized))
+        .merge(api_root)
         .fallback(not_found)
 }
 

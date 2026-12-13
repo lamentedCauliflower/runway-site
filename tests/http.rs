@@ -40,7 +40,8 @@ async fn any_other_api_path_answers_401_with_a_json_error() {
         ("GET", "/api"),
         ("GET", "/api/"),
         ("GET", "/api/images"),
-        ("POST", "/api/sign-in"),
+        ("GET", "/api/me"),
+        ("POST", "/api/sign-out"),
     ] {
         let response = client()
             .request(method.parse().expect("an HTTP method"), api.url(path))

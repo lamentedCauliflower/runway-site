@@ -61,6 +61,9 @@ pub struct Settings {
     /// `RUNWAY_SITE_ARGON2_CONCURRENCY`, how many hashes may run at once, so
     /// memory stays bounded.
     pub argon2_concurrency: usize,
+    /// `RUNWAY_SITE_SESSION_LIFETIME_SECONDS`, how long a sign-in lasts, at
+    /// most the 30 days the schema allows.
+    pub session_lifetime_seconds: u64,
 }
 
 impl Settings {
@@ -87,6 +90,7 @@ impl Settings {
             argon2_iterations: number("RUNWAY_SITE_ARGON2_ITERATIONS", 3)?,
             argon2_parallelism: number("RUNWAY_SITE_ARGON2_PARALLELISM", 4)?,
             argon2_concurrency: number("RUNWAY_SITE_ARGON2_CONCURRENCY", 4)?,
+            session_lifetime_seconds: session_lifetime()?,
         })
     }
 }
@@ -110,8 +114,21 @@ impl std::fmt::Debug for Settings {
             .field("argon2_iterations", &self.argon2_iterations)
             .field("argon2_parallelism", &self.argon2_parallelism)
             .field("argon2_concurrency", &self.argon2_concurrency)
+            .field("session_lifetime_seconds", &self.session_lifetime_seconds)
             .finish()
     }
+}
+
+// The schema caps a session at 30 days, so a longer setting is refused here
+// rather than failing every sign-in on the database's check.
+fn session_lifetime() -> Result<u64> {
+    const MAX: u64 = 30 * 24 * 60 * 60;
+    let name = "RUNWAY_SITE_SESSION_LIFETIME_SECONDS";
+    let seconds = number(name, MAX)?;
+    if !(1..=MAX).contains(&seconds) {
+        bail!("{name} must be between 1 and {MAX} seconds, 30 days");
+    }
+    Ok(seconds)
 }
 
 fn required(name: &str) -> Result<String> {

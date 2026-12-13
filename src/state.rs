@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
+use argon2::password_hash::{PasswordHasher, SaltString, rand_core::OsRng};
 use argon2::{Algorithm, Argon2, Params, Version};
 use sqlx::PgPool;
 use tokio::sync::Semaphore;
@@ -22,6 +23,9 @@ pub struct AppState {
     pub hashing: Arc<Semaphore>,
     /// The password hash's algorithm and cost, fixed at start.
     pub argon2: Argon2<'static>,
+    /// A hash of a value no password will match, verified for an unknown
+    /// address so that its timing matches a known one.
+    pub dummy_password_hash: String,
     mailer: JoinHandle<()>,
 }
 
@@ -41,6 +45,11 @@ impl AppState {
             anyhow::anyhow!("RUNWAY_SITE_ARGON2_* is not a valid Argon2id cost: {err}")
         })?;
         let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
+        let salt = SaltString::generate(&mut OsRng);
+        let dummy_password_hash = argon2
+            .hash_password(b"a value no User's password matches", &salt)
+            .map_err(|err| anyhow::anyhow!("hashing the dummy password: {err}"))?
+            .to_string();
         let mailer = Mailer::new(pool.clone(), &settings)
             .context("preparing the mail relay")?
             .spawn();
@@ -50,6 +59,7 @@ impl AppState {
             settings: Arc::new(settings),
             hashing,
             argon2,
+            dummy_password_hash,
             mailer,
         })
     }

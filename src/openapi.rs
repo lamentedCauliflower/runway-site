@@ -2,23 +2,28 @@
 
 use utoipa::OpenApi;
 use utoipa::openapi::OpenApi as Document;
+use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
 
 use crate::accounts::{
     Accepted, PASSWORD_GUIDANCE, ResendRequest, SignUpRequest, Verified, VerifyEmailRequest,
 };
 use crate::error::{ErrorBody, ErrorDetail};
+use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
 
 #[derive(OpenApi)]
 #[openapi(
     info(
         title = "runway-site API",
         version = "0.1.0",
-        description = "The site's JSON API. Sign-up and verification are readable without sign-in; every other path is not."
+        description = "The site's JSON API. Sign-up, sign-in, verification and the OpenAPI document are readable without sign-in; every other path needs the session cookie. An unsafe request must have a JSON body and a same-origin Sec-Fetch-Site or Origin header."
     ),
     paths(
         crate::accounts::sign_up,
         crate::accounts::verify_email,
-        crate::accounts::resend
+        crate::accounts::resend,
+        crate::sessions::sign_in,
+        crate::sessions::sign_out,
+        crate::sessions::me
     ),
     components(schemas(
         ErrorBody,
@@ -27,7 +32,9 @@ use crate::error::{ErrorBody, ErrorDetail};
         VerifyEmailRequest,
         ResendRequest,
         Accepted,
-        Verified
+        Verified,
+        SignInRequest,
+        SignedInUser
     ))
 )]
 struct ApiDoc;
@@ -36,8 +43,21 @@ struct ApiDoc;
 pub fn document() -> Document {
     let mut document = ApiDoc::openapi();
     document.info.description = Some(format!(
-        "{}\n\nPasswords: {PASSWORD_GUIDANCE}",
+        "{}\n\nSessions: the `{SESSION_COOKIE}` cookie is `Secure`, `HttpOnly`, \
+         `SameSite=Lax` and `Path=/`, and expires with the session. Unsafe \
+         methods require a JSON body and a same-origin `Sec-Fetch-Site`, or an \
+         `Origin` matching the public URL.\n\nPasswords: {PASSWORD_GUIDANCE}",
         document.info.description.unwrap_or_default()
     ));
+    document
+        .components
+        .get_or_insert_with(Default::default)
+        .add_security_scheme(
+            "session",
+            SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::with_description(
+                SESSION_COOKIE,
+                "The session token set by POST /api/sign-in. Secure, HttpOnly, SameSite=Lax, Path=/, and expires with the session.",
+            ))),
+        );
     document
 }
