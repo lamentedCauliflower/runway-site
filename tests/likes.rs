@@ -91,7 +91,10 @@ async fn liking_twice_makes_one_like_and_unliking_twice_is_fine() {
             .expect("DELETE /api/images/1/like");
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
     }
-    assert!(image_ids(&get_likes(&user, &api, "").await).is_empty());
+    assert_eq!(
+        image_ids(&get_likes(&user, &api, "").await),
+        Vec::<i64>::new()
+    );
 }
 
 #[tokio::test]
@@ -154,11 +157,19 @@ async fn a_missing_image_is_left_out_but_its_like_keeps_the_cursor_going() {
         .expect("the missing row still gives a cursor");
 
     let second = get_likes(&user, &api, &format!("?limit=2&cursor={cursor}")).await;
-    assert_eq!(image_ids(&second), vec![1], "the next page continues past it");
+    assert_eq!(
+        image_ids(&second),
+        vec![1],
+        "the next page continues past it"
+    );
 
     catalogue.set_images(vec![image(1), image(2), image(3)]);
     let back = get_likes(&user, &api, "?limit=100").await;
-    assert_eq!(image_ids(&back), vec![3, 2, 1], "the unhidden Image is back");
+    assert_eq!(
+        image_ids(&back),
+        vec![3, 2, 1],
+        "the unhidden Image is back"
+    );
 }
 
 #[tokio::test]
