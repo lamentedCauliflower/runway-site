@@ -6,7 +6,8 @@
 mod harness;
 
 use harness::catalogue::{
-    City, Collection, Designer, FakeCatalogue, Season, collection, designer, designer_detail,
+    City, Collection, Designer, FakeCatalogue, Season, designer, designer_collection,
+    designer_detail,
 };
 use harness::{Api, SignedInUser, api_with_catalogue, fresh_env, signed_in_user};
 use reqwest::StatusCode;
@@ -119,7 +120,7 @@ async fn a_designer_page_has_its_collections_in_the_catalogues_order() {
             7,
             "Chanel",
             &[
-                collection(Collection {
+                designer_collection(Collection {
                     id: 41,
                     designer: chanel,
                     season: Season {
@@ -130,7 +131,7 @@ async fn a_designer_page_has_its_collections_in_the_catalogues_order() {
                     gender: "women",
                     city: paris,
                 }),
-                collection(Collection {
+                designer_collection(Collection {
                     id: 42,
                     designer: chanel,
                     season: Season {
@@ -141,7 +142,7 @@ async fn a_designer_page_has_its_collections_in_the_catalogues_order() {
                     gender: "women",
                     city: None,
                 }),
-                collection(Collection {
+                designer_collection(Collection {
                     id: 43,
                     designer: chanel,
                     season: Season {
@@ -183,7 +184,7 @@ async fn a_merged_designers_id_answers_with_its_survivor() {
     let survivor = designer_detail(
         7,
         "Chanel",
-        &[collection(Collection {
+        &[designer_collection(Collection {
             id: 41,
             designer: Designer {
                 id: 7,

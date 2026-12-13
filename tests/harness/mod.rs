@@ -20,6 +20,7 @@ use reqwest::StatusCode;
 use reqwest::header::{COOKIE, HeaderMap, HeaderValue, SET_COOKIE};
 use runway_site::{AppState, Settings, SmtpTls};
 use serde_json::json;
+use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
 use tokio::process::{Child, Command};
@@ -205,6 +206,9 @@ impl Api {
             argon2_parallelism: 1,
             argon2_concurrency: 4,
             session_lifetime_seconds: 30 * 24 * 60 * 60,
+            housekeeping_interval_seconds: 60 * 60,
+            unverified_user_lifetime_seconds: 7 * 24 * 60 * 60,
+            sent_mail_retention_seconds: 7 * 24 * 60 * 60,
             catalogue_url: "http://127.0.0.1:1".to_string(),
             catalogue_key_file: None,
             catalogue_timeout_ms: 500,
@@ -378,7 +382,7 @@ pub async fn sign_up_verify_sign_in(
         .mail()
         .wait_for(email, std::time::Duration::from_secs(10))
         .await;
-    let token = mail::verification_token(&mail.body);
+    let token = mail::link_token(&mail.body);
     let response = client()
         .post(api.url("/api/verify-email"))
         .json(&json!({ "token": token }))
@@ -450,4 +454,52 @@ pub async fn api_with_catalogue(env: &TestEnv, catalogue: &FakeCatalogue) -> Api
         settings.catalogue_timeout_ms = 200;
     })
     .await
+}
+
+/// A pool on the test's own database, for seeding the rows a test's marks need.
+pub async fn pool(env: &TestEnv) -> PgPool {
+    PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&env.database_url)
+        .await
+        .expect("open the test database")
+}
+
+/// The User's id, to seed their Likes and Saves.
+pub async fn user_id(pool: &PgPool, email: &str) -> i64 {
+    sqlx::query_scalar("SELECT id FROM site_user WHERE email = $1")
+        .bind(email)
+        .fetch_one(pool)
+        .await
+        .expect("the User's id")
+}
+
+/// Seeds a Like of the Image, so a test can prove the mark.
+pub async fn like(pool: &PgPool, user: i64, image: i64) {
+    sqlx::query("INSERT INTO image_like (user_id, image_id) VALUES ($1, $2)")
+        .bind(user)
+        .bind(image)
+        .execute(pool)
+        .await
+        .expect("seed a Like");
+}
+
+/// Seeds a Save of the Image on the Board, so a test can prove the marks.
+pub async fn save(pool: &PgPool, board: i64, image: i64) {
+    sqlx::query("INSERT INTO save (board_id, image_id) VALUES ($1, $2)")
+        .bind(board)
+        .bind(image)
+        .execute(pool)
+        .await
+        .expect("seed a Save");
+}
+
+/// Seeds a Board and answers its id, so a test can prove the marks.
+pub async fn board(pool: &PgPool, user: i64, name: &str) -> i64 {
+    sqlx::query_scalar("INSERT INTO board (user_id, name) VALUES ($1, $2) RETURNING id")
+        .bind(user)
+        .bind(name)
+        .fetch_one(pool)
+        .await
+        .expect("seed a Board")
 }

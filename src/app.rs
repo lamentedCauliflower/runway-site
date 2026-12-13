@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use axum::http::StatusCode;
-use axum::routing::{any, get, post};
+use axum::routing::{any, get, post, put};
 use axum::{Json, Router, middleware};
 use utoipa::openapi::OpenApi;
 
@@ -13,18 +13,36 @@ use crate::accounts;
 use crate::catalogue;
 use crate::csrf;
 use crate::error;
+use crate::me;
 use crate::openapi;
 use crate::sessions;
 use crate::state::AppState;
 
-/// The whole backend. `/api/openapi.json`, sign-up, sign-in and verification
-/// are public; the rest of `/api` waits for a live session. Everything else is
-/// a 404 until the frontend is served from the same origin.
+/// The whole backend. `/api/openapi.json`, sign-up, sign-in, verification and
+/// password reset are public; the rest of `/api` waits for a live session.
+/// Everything else is a 404 until the frontend is served from the same origin.
 pub fn router(state: Arc<AppState>) -> Router {
     let signed_in = Router::new()
         .route("/sign-out", post(sessions::sign_out))
-        .route("/me", get(sessions::me))
+        .route(
+            "/me",
+            get(sessions::me)
+                .patch(me::change_display_name)
+                .delete(me::delete_account),
+        )
+        .route("/me/password", put(me::change_password))
         .route("/images", get(catalogue::images))
+        .route("/images/{id}", get(catalogue::image))
+        .route(
+            "/image-collections/{id}/images",
+            get(catalogue::image_collection_images),
+        )
+        .route("/collections/{id}", get(catalogue::collection))
+        .route(
+            "/images/{id}/like",
+            put(catalogue::like_image).delete(catalogue::unlike_image),
+        )
+        .route("/likes", get(catalogue::likes))
         .route("/cities", get(catalogue::cities))
         .route("/designers", get(catalogue::designers))
         .route("/designers/{id}", get(catalogue::designer))
@@ -41,6 +59,11 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/sign-up", post(accounts::sign_up))
         .route("/verify-email", post(accounts::verify_email))
         .route("/verify-email/resend", post(accounts::resend))
+        .route("/password-reset", post(accounts::request_password_reset))
+        .route(
+            "/password-reset/confirm",
+            post(accounts::confirm_password_reset),
+        )
         .route("/sign-in", post(sessions::sign_in))
         .merge(signed_in)
         .layer(middleware::from_fn_with_state(
