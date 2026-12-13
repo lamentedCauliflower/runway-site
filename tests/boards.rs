@@ -422,6 +422,10 @@ async fn the_openapi_description_names_boards_and_saves() {
         document["paths"]["/api/boards"]["post"].is_object(),
         "POST a Board is described"
     );
+    assert!(
+        document["paths"]["/api/boards"]["get"].is_object(),
+        "GET the Boards list is described"
+    );
     for method in ["patch", "delete"] {
         assert!(
             document["paths"]["/api/boards/{id}"][method].is_object(),
@@ -438,4 +442,166 @@ async fn the_openapi_description_names_boards_and_saves() {
             "{method} a Save is described"
         );
     }
+}
+
+async fn boards_list(user: &SignedInUser, api: &Api) -> Value {
+    let response = user
+        .client
+        .get(api.url("/api/boards"))
+        .send()
+        .await
+        .expect("GET /api/boards");
+    assert_eq!(response.status(), StatusCode::OK, "GET /api/boards");
+    response.json().await.expect("the Boards' JSON")
+}
+
+fn board_names(list: &Value) -> Vec<&str> {
+    list["items"]
+        .as_array()
+        .expect("the list's items")
+        .iter()
+        .map(|board| board["name"].as_str().expect("a Board name"))
+        .collect()
+}
+
+async fn set_created_at(pool: &PgPool, board: i64, created_at: &str) {
+    sqlx::query("UPDATE board SET created_at = $2::timestamptz WHERE id = $1")
+        .bind(board)
+        .bind(created_at)
+        .execute(pool)
+        .await
+        .expect("place a Board's creation in time");
+}
+
+#[tokio::test]
+async fn the_boards_list_is_by_latest_save_with_counts_and_covers() {
+    let env = fresh_env().await;
+    let catalogue = FakeCatalogue::start().await;
+    catalogue.set_images(vec![image(1), image(2), image(3)]);
+    let api = api_with_catalogue(&env, &catalogue).await;
+    let user = signed_in_user(&api).await;
+
+    let linen = create_board(&user, &api, "Linen").await["id"]
+        .as_i64()
+        .expect("the Board's id");
+    let denim = create_board(&user, &api, "Denim").await["id"]
+        .as_i64()
+        .expect("the Board's id");
+    let empty_new = create_board(&user, &api, "Empty New").await["id"]
+        .as_i64()
+        .expect("the Board's id");
+    let empty_old = create_board(&user, &api, "Empty Old").await["id"]
+        .as_i64()
+        .expect("the Board's id");
+
+    let pool = pool(&env).await;
+    save_at(&pool, linen, 1, "2026-01-01 09:00:00+00").await;
+    save_at(&pool, linen, 2, "2026-01-03 09:00:00+00").await;
+    save_at(&pool, denim, 3, "2026-01-02 09:00:00+00").await;
+    set_created_at(&pool, empty_new, "2026-01-02 00:00:00+00").await;
+    set_created_at(&pool, empty_old, "2026-01-01 00:00:00+00").await;
+    pool.close().await;
+
+    let response = user
+        .client
+        .put(api.url("/api/images/2/like"))
+        .send()
+        .await
+        .expect("PUT /api/images/2/like");
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+
+    let list = boards_list(&user, &api).await;
+    assert_eq!(
+        board_names(&list),
+        vec!["Linen", "Denim", "Empty New", "Empty Old"],
+        "newest Save first, and a Board with no Save last by creation"
+    );
+    assert_eq!(list["items"][0]["save_count"], 2);
+    assert_eq!(list["items"][1]["save_count"], 1);
+    assert_eq!(list["items"][2]["save_count"], 0);
+
+    let cover = &list["items"][0]["cover"];
+    assert_eq!(cover["id"], 2, "the cover is the board's newest Save");
+    assert_eq!(cover["liked"], true, "the cover carries the User's marks");
+    assert_eq!(cover["board_ids"], json!([linen]));
+    assert_eq!(list["items"][1]["cover"]["id"], 3);
+    assert!(
+        list["items"][2]["cover"].is_null(),
+        "an empty Board has no cover"
+    );
+    assert!(list["items"][3]["cover"].is_null());
+
+    let batch_calls: Vec<_> = catalogue
+        .requests()
+        .into_iter()
+        .filter(|request| request.path == "/v1/images/batch")
+        .collect();
+    assert_eq!(
+        batch_calls.len(),
+        1,
+        "the covers of two Boards cost one batch call"
+    );
+}
+
+#[tokio::test]
+async fn a_missing_newest_save_gives_way_to_the_next_and_none_gives_no_cover() {
+    let env = fresh_env().await;
+    let catalogue = FakeCatalogue::start().await;
+    // Image 3 is gone, so it is `missing` from the Catalogue API; Image 5
+    // never existed.
+    catalogue.set_images(vec![image(1), image(2), image(4)]);
+    let api = api_with_catalogue(&env, &catalogue).await;
+    let user = signed_in_user(&api).await;
+
+    let linen = create_board(&user, &api, "Linen").await["id"]
+        .as_i64()
+        .expect("the Board's id");
+    let gone = create_board(&user, &api, "Gone").await["id"]
+        .as_i64()
+        .expect("the Board's id");
+    create_board(&user, &api, "Empty").await;
+
+    let pool = pool(&env).await;
+    save_at(&pool, linen, 1, "2026-01-01 09:00:00+00").await;
+    save_at(&pool, linen, 2, "2026-01-02 09:00:00+00").await;
+    save_at(&pool, linen, 3, "2026-01-03 09:00:00+00").await;
+    save_at(&pool, gone, 3, "2026-01-04 09:00:00+00").await;
+    save_at(&pool, gone, 5, "2026-01-05 09:00:00+00").await;
+    pool.close().await;
+
+    let list = boards_list(&user, &api).await;
+    assert_eq!(board_names(&list), vec!["Gone", "Linen", "Empty"]);
+    assert_eq!(
+        list["items"][0]["cover"],
+        Value::Null,
+        "a Board whose every Save is missing has no cover"
+    );
+    assert_eq!(list["items"][0]["save_count"], 2);
+    assert_eq!(
+        list["items"][1]["cover"]["id"], 2,
+        "the missing newest Save gives way to the next"
+    );
+    assert_eq!(list["items"][1]["save_count"], 3);
+    assert!(list["items"][2]["cover"].is_null());
+}
+
+#[tokio::test]
+async fn the_boards_list_holds_only_the_users_own_boards() {
+    let env = fresh_env().await;
+    let catalogue = FakeCatalogue::start().await;
+    let api = api_with_catalogue(&env, &catalogue).await;
+    let ada = signed_in_user(&api).await;
+    let grace = sign_up_verify_sign_in(
+        &api,
+        "grace@example.com",
+        "Grace",
+        "correct horse battery staple",
+    )
+    .await;
+
+    create_board(&ada, &api, "Ada's Linen").await;
+    create_board(&grace, &api, "Grace's Denim").await;
+
+    let list = boards_list(&ada, &api).await;
+    assert_eq!(board_names(&list), vec!["Ada's Linen"]);
 }
