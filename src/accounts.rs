@@ -249,7 +249,9 @@ fn valid_display_name(raw: &str) -> Option<String> {
 
 // A resend that overlaps another for the same User finds the other's link
 // already there, or a Verification that landed first; either way the answer
-// stays the same.
+// stays the same. The lookup takes no lock: a user-row lock here would invert
+// the order `follow_email_verification_link` takes (link row, then User) and
+// deadlock with it.
 fn already_handled(err: &sqlx::Error) -> bool {
     err.as_database_error().is_some_and(|db| {
         matches!(
@@ -352,8 +354,7 @@ async fn store_resend(state: &AppState, email: &str) -> Result<(), sqlx::Error> 
               WHERE lower(u.email COLLATE \"C\") = lower($1::text COLLATE \"C\")
                 AND NOT EXISTS (
                   SELECT 1 FROM site_user_verified v WHERE v.user_id = u.id
-                )
-              FOR UPDATE",
+                )",
         )
         .bind(email)
         .fetch_optional(&mut *tx)

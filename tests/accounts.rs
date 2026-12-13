@@ -316,6 +316,62 @@ async fn concurrent_resends_all_answer_the_same_and_leave_a_working_link() {
     assert!(verified(&env, email).await);
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_verification_and_a_resend_at_the_same_moment_never_fail() {
+    // Following a link and asking for a fresh one touch the same link and User
+    // rows; whichever order they land in, each answers as it does alone, never
+    // with a deadlock's 500.
+    let env = fresh_env().await;
+    let api = Api::start(&env).await;
+
+    for round in 0..24 {
+        let email = format!("race-{round}@example.com");
+        assert_eq!(
+            sign_up(&api, &email, PASSWORD).await.status(),
+            StatusCode::ACCEPTED
+        );
+        let mail = api.mail().wait_for(&email, Duration::from_secs(10)).await;
+        let token = verification_token(&mail.body);
+
+        let verify_url = api.url("/api/verify-email");
+        let resend_url = api.url("/api/verify-email/resend");
+        let resend_email = email.clone();
+        let (verify, resend) = tokio::join!(
+            tokio::spawn(async move {
+                client()
+                    .post(verify_url)
+                    .json(&json!({ "token": token }))
+                    .send()
+                    .await
+                    .expect("POST /api/verify-email")
+                    .status()
+            }),
+            tokio::spawn(async move {
+                client()
+                    .post(resend_url)
+                    .json(&json!({ "email": resend_email }))
+                    .send()
+                    .await
+                    .expect("POST /api/verify-email/resend")
+                    .status()
+            }),
+        );
+        let verify = verify.expect("the verify task");
+        let resend = resend.expect("the resend task");
+
+        assert!(
+            matches!(verify, StatusCode::OK | StatusCode::UNPROCESSABLE_ENTITY),
+            "a verification overlapping a resend answers 200 or 422, not {verify}"
+        );
+        assert_eq!(
+            resend,
+            StatusCode::ACCEPTED,
+            "a resend overlapping a verification answers 202"
+        );
+    }
+    assert!(verified(&env, "race-23@example.com").await);
+}
+
 #[tokio::test]
 async fn an_expired_token_fails() {
     let env = fresh_env().await;

@@ -186,9 +186,13 @@ impl Api {
             smtp_user: None,
             smtp_password_file: None,
             smtp_from: "runway-site <no-reply@runway.test>".to_string(),
-            argon2_memory_kib: 65_536,
-            argon2_iterations: 3,
-            argon2_parallelism: 4,
+            // Cheap on purpose: `cargo test` builds unoptimised, and the
+            // production cost (`Settings::from_env`'s default) takes seconds
+            // per hash, which parallel tests multiply past `REQUEST_TIMEOUT`.
+            // What these tests prove is the account behaviour, not the cost.
+            argon2_memory_kib: 8 * 1024,
+            argon2_iterations: 1,
+            argon2_parallelism: 1,
             argon2_concurrency: 4,
         };
         let state = Arc::new(AppState::start(pool, settings).expect("the backend starts"));
