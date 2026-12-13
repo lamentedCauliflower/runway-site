@@ -7,9 +7,13 @@ mod harness;
 
 use harness::catalogue::{
     City, Collection, Designer, FakeCatalogue, Season, designer, designer_collection,
-    designer_detail,
+    designer_collection_with_cover, designer_detail, designer_detail_with_cover,
+    designer_with_cover, image,
 };
-use harness::{Api, SignedInUser, api_with_catalogue, fresh_env, signed_in_user};
+use harness::{
+    Api, SignedInUser, api_with_catalogue, board, fresh_env, like, pool, save, signed_in_user,
+    user_id,
+};
 use reqwest::StatusCode;
 use serde_json::Value;
 
@@ -50,7 +54,10 @@ async fn the_index_passes_the_catalogue_cursor_through() {
     let first = designers(&user, &api, "").await;
     assert_eq!(first["items"][0]["name"], "Chanel");
     assert_eq!(first["items"][1]["name"], "Dior");
-    assert!(first["items"][0].get("cover").is_none(), "no Cover yet");
+    assert!(
+        first["items"][0]["cover"].is_null(),
+        "a null Cover stays null"
+    );
     let cursor = first["next_cursor"]
         .as_str()
         .expect("a next cursor")
@@ -162,7 +169,7 @@ async fn a_designer_page_has_its_collections_in_the_catalogues_order() {
     let page = designer_page(&user, &api, "7").await;
     assert_eq!(page["id"], 7);
     assert_eq!(page["name"], "Chanel");
-    assert!(page.get("cover").is_none(), "no Cover yet");
+    assert!(page["cover"].is_null(), "a null Cover stays null");
     let collections = page["collections"]
         .as_array()
         .expect("the Designer's Collections");
@@ -175,6 +182,113 @@ async fn a_designer_page_has_its_collections_in_the_catalogues_order() {
     assert_eq!(collections[0]["city"]["name"], "Paris");
     assert_eq!(collections[1]["city"], Value::Null);
     assert_eq!(catalogue.requests()[0].path, "/v1/designers/7");
+}
+
+#[tokio::test]
+async fn the_index_carries_covers_with_the_users_marks() {
+    let env = fresh_env().await;
+    let catalogue = FakeCatalogue::start().await;
+    catalogue.set_designers(vec![
+        designer_with_cover(7, "Chanel", Some(&image(21))),
+        designer(9, "Dior"),
+    ]);
+    let api = api_with_catalogue(&env, &catalogue).await;
+    let user = signed_in_user(&api).await;
+
+    let pool = pool(&env).await;
+    let mine = user_id(&pool, &user.email).await;
+    let linen = board(&pool, mine, "Linen").await;
+    like(&pool, mine, 21).await;
+    save(&pool, linen, 21).await;
+    pool.close().await;
+
+    let page = designers(&user, &api, "").await;
+    assert_eq!(page["items"][0]["cover"]["id"], 21);
+    assert_eq!(
+        page["items"][0]["cover"]["liked"], true,
+        "the Cover is an Image with the User's Like"
+    );
+    assert_eq!(
+        page["items"][0]["cover"]["board_ids"],
+        serde_json::json!([linen]),
+        "the Cover has the User's Board ids"
+    );
+    assert!(
+        page["items"][1]["cover"].is_null(),
+        "a null Cover stays null"
+    );
+}
+
+#[tokio::test]
+async fn a_designer_page_marks_its_cover_and_its_collections_covers() {
+    let env = fresh_env().await;
+    let catalogue = FakeCatalogue::start().await;
+    let chanel = Designer {
+        id: 7,
+        name: "Chanel",
+    };
+    catalogue.set_designer(
+        7,
+        designer_detail_with_cover(
+            7,
+            "Chanel",
+            Some(&image(21)),
+            &[
+                designer_collection_with_cover(
+                    Collection {
+                        id: 41,
+                        designer: chanel,
+                        season: Season {
+                            year: 2024,
+                            term: "fall_winter",
+                        },
+                        category: "ready_to_wear",
+                        gender: "women",
+                        city: None,
+                    },
+                    Some(&image(22)),
+                ),
+                designer_collection(Collection {
+                    id: 42,
+                    designer: chanel,
+                    season: Season {
+                        year: 2024,
+                        term: "spring_summer",
+                    },
+                    category: "ready_to_wear",
+                    gender: "women",
+                    city: None,
+                }),
+            ],
+        ),
+    );
+    let api = api_with_catalogue(&env, &catalogue).await;
+    let user = signed_in_user(&api).await;
+
+    let pool = pool(&env).await;
+    let mine = user_id(&pool, &user.email).await;
+    let linen = board(&pool, mine, "Linen").await;
+    like(&pool, mine, 21).await;
+    like(&pool, mine, 22).await;
+    save(&pool, linen, 22).await;
+    pool.close().await;
+
+    let page = designer_page(&user, &api, "7").await;
+    assert_eq!(page["cover"]["id"], 21);
+    assert_eq!(
+        page["cover"]["liked"], true,
+        "the Designer's Cover is marked"
+    );
+    assert_eq!(page["collections"][0]["cover"]["id"], 22);
+    assert_eq!(
+        page["collections"][0]["cover"]["board_ids"],
+        serde_json::json!([linen]),
+        "a Collection's Cover is marked"
+    );
+    assert!(
+        page["collections"][1]["cover"].is_null(),
+        "a null Collection Cover stays null"
+    );
 }
 
 #[tokio::test]
@@ -288,11 +402,26 @@ async fn the_openapi_description_names_the_designer_paths() {
     assert!(document["paths"]["/api/designers/{id}"].is_object());
     let detail = &document["components"]["schemas"]["DesignerDetail"]["properties"];
     assert!(detail["collections"].is_object());
-    let item = &document["components"]["schemas"]["DesignerItem"]["properties"];
+    assert!(detail["cover"].is_object());
+    assert!(
+        document["components"]["schemas"]["DesignerDetail"]["required"]
+            .as_array()
+            .is_some_and(|required| required.iter().any(|field| field == "cover")),
+        "the Designer's Cover is required and nullable"
+    );
+    let item = &document["components"]["schemas"]["DesignerWithCover"]["properties"];
     assert!(item["id"].is_object());
     assert!(item["name"].is_object());
     assert!(
-        item.get("cover").is_none(),
-        "no Cover is declared before ticket #36"
+        item["cover"].is_object(),
+        "the list item declares its Cover"
     );
+    assert!(
+        document["components"]["schemas"]["DesignerItem"]["properties"]
+            .get("cover")
+            .is_none(),
+        "the Designer nested in a Collection carries no Cover"
+    );
+    let collection = &document["components"]["schemas"]["CollectionWithCover"]["properties"];
+    assert!(collection["cover"].is_object());
 }

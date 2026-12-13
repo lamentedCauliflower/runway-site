@@ -44,6 +44,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         )
         .route("/likes", get(catalogue::likes))
         .route("/cities", get(catalogue::cities))
+        .route("/seasons", get(catalogue::seasons))
         .route("/designers", get(catalogue::designers))
         .route("/designers/{id}", get(catalogue::designer))
         .route("/me/email", post(accounts::request_email_change))

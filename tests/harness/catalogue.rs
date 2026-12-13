@@ -50,6 +50,7 @@ struct Inner {
     image: Mutex<Option<Value>>,
     designers: Mutex<(Vec<Value>, Option<String>)>,
     designer_details: Mutex<HashMap<i64, Value>>,
+    seasons: Mutex<Vec<Value>>,
     requests: Mutex<Vec<Recorded>>,
     fail: Mutex<bool>,
     hang: Mutex<bool>,
@@ -76,6 +77,7 @@ impl FakeCatalogue {
             image: Mutex::new(Some(image(11))),
             designers: Mutex::new((Vec::new(), Some("designer-page-2".to_string()))),
             designer_details: Mutex::new(HashMap::new()),
+            seasons: Mutex::new(Vec::new()),
             requests: Mutex::new(Vec::new()),
             fail: Mutex::new(false),
             hang: Mutex::new(false),
@@ -96,6 +98,7 @@ impl FakeCatalogue {
             .route("/v1/cities", get(cities))
             .route("/v1/designers", get(designers))
             .route("/v1/designers/{id}", get(one_designer))
+            .route("/v1/seasons", get(seasons))
             .with_state(Arc::clone(&inner));
         tokio::spawn(async move {
             axum::serve(listener, app)
@@ -158,6 +161,11 @@ impl FakeCatalogue {
     /// The Designer page cursor every index call answers with.
     pub fn set_designers_next_cursor(&self, next: Option<String>) {
         self.inner.designers.lock().expect("the designers").1 = next;
+    }
+
+    /// The Seasons every call answers with, newest first.
+    pub fn set_seasons(&self, seasons: Vec<Value>) {
+        *self.inner.seasons.lock().expect("the seasons") = seasons;
     }
 
     /// One Designer's detail, answered by its id and any alias given for it.
@@ -351,6 +359,22 @@ async fn batch(
     Json(json!({ "items": items, "missing": missing })).into_response()
 }
 
+async fn seasons(
+    State(inner): State<Arc<Inner>>,
+    headers: HeaderMap,
+    Query(query): Query<Vec<(String, String)>>,
+) -> Response {
+    record(&inner, "/v1/seasons", &headers, query);
+    if *inner.hang.lock().expect("the hang flag") {
+        tokio::time::sleep(HANG).await;
+    }
+    if *inner.fail.lock().expect("the failure flag") {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    let items = inner.seasons.lock().expect("the seasons").clone();
+    Json(json!({ "items": items, "next_cursor": null })).into_response()
+}
+
 async fn cities(
     State(inner): State<Arc<Inner>>,
     headers: HeaderMap,
@@ -443,7 +467,17 @@ pub fn collection(id: i64) -> Value {
 
 /// One Designer in the Catalogue API's list shape, with its Cover absent.
 pub fn designer(id: i64, name: &str) -> Value {
-    json!({ "id": id, "name": name, "cover": null })
+    designer_with_cover(id, name, None)
+}
+
+/// One Designer in the Catalogue API's list shape, with a Cover.
+pub fn designer_with_cover(id: i64, name: &str, cover: Option<&Value>) -> Value {
+    json!({ "id": id, "name": name, "cover": cover })
+}
+
+/// One Season in the Catalogue API's shape.
+pub fn season(year: i16, term: &str) -> Value {
+    json!({ "year": year, "term": term })
 }
 
 /// One Collection in the Catalogue API's Designer detail shape.
@@ -495,6 +529,11 @@ pub struct City<'a> {
 /// One Collection in the Catalogue API's Designer detail shape, with its Cover
 /// absent.
 pub fn designer_collection(fields: Collection<'_>) -> Value {
+    designer_collection_with_cover(fields, None)
+}
+
+/// One Collection in the Catalogue API's Designer detail shape, with a Cover.
+pub fn designer_collection_with_cover(fields: Collection<'_>, cover: Option<&Value>) -> Value {
     json!({
         "id": fields.id,
         "designer": { "id": fields.designer.id, "name": fields.designer.name },
@@ -504,13 +543,31 @@ pub fn designer_collection(fields: Collection<'_>) -> Value {
         "city": fields.city.map(|city| json!({
             "id": city.id, "name": city.name, "country": city.country
         })),
-        "cover": null
+        "cover": cover
     })
 }
 
 /// One Designer with its Collections, in the Catalogue API's detail shape.
 pub fn designer_detail(id: i64, name: &str, collections: &[Value]) -> Value {
-    json!({ "id": id, "name": name, "cover": null, "collections": collections })
+    designer_detail_with_cover(id, name, None, collections)
+}
+
+/// One Designer with its Collections and Cover, in the Catalogue API's detail
+/// shape.
+pub fn designer_detail_with_cover(
+    id: i64,
+    name: &str,
+    cover: Option<&Value>,
+    collections: &[Value],
+) -> Value {
+    json!({ "id": id, "name": name, "cover": cover, "collections": collections })
+}
+
+/// One Collection with its Image Collections and a Cover.
+pub fn collection_with_cover(id: i64, cover: Option<&Value>) -> Value {
+    let mut collection = collection(id);
+    collection["cover"] = json!(cover);
+    collection
 }
 
 fn unique() -> u64 {

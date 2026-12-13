@@ -4,7 +4,7 @@
 
 mod harness;
 
-use harness::catalogue::{FakeCatalogue, collection, image, image_at};
+use harness::catalogue::{FakeCatalogue, collection, collection_with_cover, image, image_at};
 use harness::{
     Api, SignedInUser, api_with_catalogue, board, client, fresh_env, like, pool, save,
     signed_in_user, user_id,
@@ -55,6 +55,33 @@ async fn a_merged_collection_id_answers_with_its_survivor() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["id"], 88, "the survivor answers");
     assert_eq!(catalogue.requests()[0].path, "/v1/collections/77");
+}
+
+#[tokio::test]
+async fn a_collection_cover_carries_the_users_marks_and_a_null_cover_stays_null() {
+    let env = fresh_env().await;
+    let catalogue = FakeCatalogue::start().await;
+    catalogue.set_collection(Some(collection_with_cover(77, Some(&image(31)))));
+    let api = api_with_catalogue(&env, &catalogue).await;
+    let user = signed_in_user(&api).await;
+
+    let pool = pool(&env).await;
+    let mine = user_id(&pool, &user.email).await;
+    let linen = board(&pool, mine, "Linen").await;
+    like(&pool, mine, 31).await;
+    save(&pool, linen, 31).await;
+    pool.close().await;
+
+    let (status, body) = get(&user, &api, "/api/collections/77").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["cover"]["id"], 31);
+    assert_eq!(body["cover"]["liked"], true, "the Cover is marked");
+    assert_eq!(body["cover"]["board_ids"], serde_json::json!([linen]));
+
+    catalogue.set_collection(Some(collection(77)));
+    let (status, body) = get(&user, &api, "/api/collections/77").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body["cover"].is_null(), "a null Cover stays null");
 }
 
 #[tokio::test]
@@ -252,14 +279,17 @@ async fn the_openapi_description_names_the_pages() {
         document["components"]["schemas"]["CollectionDetail"]["properties"]["image_collections"]
             .is_object()
     );
-    for path in ["/api/image-collections/{id}/images", "/api/images/{id}"] {
+    assert!(
+        document["components"]["schemas"]["CollectionDetail"]["properties"]["cover"].is_object()
+    );
+    for path in [
+        "/api/collections/{id}",
+        "/api/image-collections/{id}/images",
+        "/api/images/{id}",
+    ] {
         assert!(
             document["paths"][path]["get"]["responses"]["500"].is_object(),
             "{path} documents the database failure it can answer"
         );
     }
-    assert!(
-        document["paths"]["/api/collections/{id}"]["get"]["responses"]["500"].is_null(),
-        "the Collection page has no database failure to answer"
-    );
 }
