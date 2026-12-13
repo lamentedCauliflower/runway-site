@@ -147,7 +147,11 @@ The module fails to evaluate when `database.createLocally` is off and `database.
 runway declares the site as a Client and gives it a key; the site sends the same key. Put one key file on the host and name it twice: in runway's `clients.<name>.keyFiles` and in the site's `catalogue.keyFile`. A key is 32 random bytes as 43 characters of base64url; `runway-api generate-key` prints one (runway's README, "Generating a key"). Set `umask 077` before you write the file, so it is never readable by others.
 
 ```nix
+{ lib, pkgs, ... }:
 {
+  # both modules ask for Postgres 18, and a host takes one value
+  services.postgresql.package = lib.mkForce pkgs.postgresql_18;
+
   services.runway = {
     worker.enable = true;
     api = {
@@ -176,7 +180,7 @@ runway declares the site as a Client and gives it a key; the site sends the same
 }
 ```
 
-The host's flake takes `runway-site` as an input beside `runway` and imports `runway.nixosModules.default` and `runway-site.nixosModules.default`. Both modules add their database and role to the one Postgres 18 on the host, so enabling both needs nothing more. The Client's name is free: only the two files must be the same.
+The host's flake takes `runway-site` as an input beside `runway` and imports `runway.nixosModules.default` and `runway-site.nixosModules.default`. Both modules add their database and role to the host's Postgres 18, but both set `services.postgresql.package`, so the host must settle it once, as the snippet does with `lib.mkForce`. The Client's name is free: only the two files must be the same.
 
 ### Credentials
 
