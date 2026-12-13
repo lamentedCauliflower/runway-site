@@ -49,6 +49,14 @@ pub struct SessionUser {
     user_id: i64,
 }
 
+impl SessionUser {
+    /// The User's id.
+    #[must_use]
+    pub fn user_id(self) -> i64 {
+        self.user_id
+    }
+}
+
 /// Signs a Verified User in and sets the session cookie.
 ///
 /// # Errors
@@ -251,7 +259,11 @@ pub async fn require_session(
     }
 }
 
-async fn verify_password(state: &AppState, hash: &str, password: &str) -> Result<bool, Response> {
+pub(crate) async fn verify_password(
+    state: &AppState,
+    hash: &str,
+    password: &str,
+) -> Result<bool, Response> {
     let permit = Arc::clone(&state.hashing)
         .acquire_owned()
         .await
@@ -308,24 +320,24 @@ fn invalid_credentials() -> Response {
     )
 }
 
-fn session_cookie(token: &str, lifetime_seconds: u64) -> String {
+pub(crate) fn session_cookie(token: &str, lifetime_seconds: u64) -> String {
     format!(
         "{SESSION_COOKIE}={token}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age={lifetime_seconds}"
     )
 }
 
-fn clear_session_cookie() -> String {
+pub(crate) fn clear_session_cookie() -> String {
     format!("{SESSION_COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0")
 }
 
-fn set_cookie(response: &mut Response, cookie: &str) {
+pub(crate) fn set_cookie(response: &mut Response, cookie: &str) {
     response.headers_mut().insert(
         SET_COOKIE,
         HeaderValue::from_str(cookie).expect("the session cookie is a valid header value"),
     );
 }
 
-fn session_token(headers: &HeaderMap) -> Option<&str> {
+pub(crate) fn session_token(headers: &HeaderMap) -> Option<&str> {
     headers
         .get_all(COOKIE)
         .iter()

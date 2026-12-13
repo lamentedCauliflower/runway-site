@@ -6,6 +6,7 @@ use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
 
 use crate::accounts::{Accepted, ResendRequest, SignUpRequest, Verified, VerifyEmailRequest};
 use crate::error::{ErrorBody, ErrorDetail};
+use crate::me::{ChangePasswordRequest, DeleteAccountRequest, DisplayNameRequest};
 use crate::passwords::PASSWORD_GUIDANCE;
 use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
 
@@ -22,7 +23,10 @@ use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
         crate::accounts::resend,
         crate::sessions::sign_in,
         crate::sessions::sign_out,
-        crate::sessions::me
+        crate::sessions::me,
+        crate::me::change_display_name,
+        crate::me::change_password,
+        crate::me::delete_account
     ),
     components(schemas(
         ErrorBody,
@@ -33,7 +37,10 @@ use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
         Accepted,
         Verified,
         SignInRequest,
-        SignedInUser
+        SignedInUser,
+        DisplayNameRequest,
+        ChangePasswordRequest,
+        DeleteAccountRequest
     ))
 )]
 struct ApiDoc;

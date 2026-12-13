@@ -97,15 +97,10 @@ pub async fn sign_up(
             "the display name must be 1 to 50 characters with no control characters",
         );
     };
-    let Some(password) = valid_password(&request.password) else {
-        return too_long(&request.password);
+    let password = match checked_password(&state, &request.password, email) {
+        Ok(password) => password,
+        Err(response) => return response,
     };
-    if let Some(refusal) = passwords::refusal(&state.blocklist, &password, email) {
-        return too_common(refusal);
-    }
-    if password.chars().count() < PASSWORD_MIN {
-        return too_short(&request.password);
-    }
 
     let hash = match hash_password(&state, password).await {
         Ok(hash) => hash,
@@ -253,7 +248,27 @@ fn valid_password(raw: &str) -> Option<String> {
     (password.chars().count() <= PASSWORD_MAX).then_some(password)
 }
 
-fn valid_display_name(raw: &str) -> Option<String> {
+/// The new password as the site stores it, or the refusal to answer with: the
+/// length in code points after NFC, then the whole password against the
+/// blocklist, the site's name and the User's address.
+pub(crate) fn checked_password(
+    state: &AppState,
+    raw: &str,
+    email: &str,
+) -> Result<String, Response> {
+    let Some(password) = valid_password(raw) else {
+        return Err(too_long(raw));
+    };
+    if let Some(refusal) = passwords::refusal(&state.blocklist, &password, email) {
+        return Err(too_common(refusal));
+    }
+    if password.chars().count() < PASSWORD_MIN {
+        return Err(too_short(raw));
+    }
+    Ok(password)
+}
+
+pub(crate) fn valid_display_name(raw: &str) -> Option<String> {
     let name: String = raw.trim().nfc().collect();
     let length = name.chars().count();
     ((1..=50).contains(&length) && !name.chars().any(char::is_control)).then_some(name)
@@ -294,7 +309,7 @@ fn valid_email(address: &str) -> bool {
     address.len() <= 254 && local_ok && domain_ok
 }
 
-async fn hash_password(state: &AppState, password: String) -> Result<String, Response> {
+pub(crate) async fn hash_password(state: &AppState, password: String) -> Result<String, Response> {
     let permit = Arc::clone(&state.hashing)
         .acquire_owned()
         .await
@@ -424,7 +439,7 @@ async fn issue_verification(
     .await
 }
 
-async fn enqueue_mail(
+pub(crate) async fn enqueue_mail(
     tx: &mut Transaction<'_, Postgres>,
     recipient: &str,
     purpose: &str,

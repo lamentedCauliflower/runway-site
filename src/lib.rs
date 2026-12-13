@@ -14,6 +14,7 @@ mod app;
 mod csrf;
 mod error;
 mod mail;
+mod me;
 mod openapi;
 pub mod passwords;
 mod sessions;
