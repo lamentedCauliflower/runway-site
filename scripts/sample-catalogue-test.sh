@@ -12,7 +12,7 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd -- "$SCRIPT_DIR/.." && pwd)
-MIGRATIONS_DIR=${RUNWAY_MIGRATIONS:?RUNWAY_MIGRATIONS must name runway's migrations}
+MIGRATIONS_DIR=${RUNWAY_MIGRATIONS:?RUNWAY_MIGRATIONS must name runway migrations}
 DB_NAME=runway_site_sample_test_$$_$RANDOM
 DB_USER=${PGUSER:-$(id -un)}
 DATABASE_URL="postgres:///$DB_NAME?host=$PGHOST&port=$PGPORT&user=$DB_USER"
