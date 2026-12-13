@@ -64,6 +64,14 @@ pub struct Settings {
     /// `RUNWAY_SITE_SESSION_LIFETIME_SECONDS`, how long a sign-in lasts, at
     /// most the 30 days the schema allows.
     pub session_lifetime_seconds: u64,
+    /// `RUNWAY_SITE_CATALOGUE_URL`, the Catalogue API's base URL.
+    pub catalogue_url: String,
+    /// `RUNWAY_SITE_CATALOGUE_KEY_FILE`, a file holding the Declared Client's
+    /// key. Without one, calls carry no `Authorization` header.
+    pub catalogue_key_file: Option<PathBuf>,
+    /// `RUNWAY_SITE_CATALOGUE_TIMEOUT_MS`, how long one Catalogue API call may
+    /// take.
+    pub catalogue_timeout_ms: u64,
 }
 
 impl Settings {
@@ -91,6 +99,9 @@ impl Settings {
             argon2_parallelism: number("RUNWAY_SITE_ARGON2_PARALLELISM", 4)?,
             argon2_concurrency: number("RUNWAY_SITE_ARGON2_CONCURRENCY", 4)?,
             session_lifetime_seconds: session_lifetime()?,
+            catalogue_url: url("RUNWAY_SITE_CATALOGUE_URL", "http://127.0.0.1:8081")?,
+            catalogue_key_file: optional("RUNWAY_SITE_CATALOGUE_KEY_FILE").map(PathBuf::from),
+            catalogue_timeout_ms: number("RUNWAY_SITE_CATALOGUE_TIMEOUT_MS", 5_000)?,
         })
     }
 }
@@ -115,6 +126,9 @@ impl std::fmt::Debug for Settings {
             .field("argon2_parallelism", &self.argon2_parallelism)
             .field("argon2_concurrency", &self.argon2_concurrency)
             .field("session_lifetime_seconds", &self.session_lifetime_seconds)
+            .field("catalogue_url", &self.catalogue_url)
+            .field("catalogue_key_file", &self.catalogue_key_file)
+            .field("catalogue_timeout_ms", &self.catalogue_timeout_ms)
             .finish()
     }
 }

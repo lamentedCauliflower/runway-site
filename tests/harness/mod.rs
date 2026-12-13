@@ -26,7 +26,10 @@ use tokio::process::{Child, Command};
 use tokio::sync::oneshot;
 use url::Url;
 
+pub mod catalogue;
 pub mod mail;
+
+pub use catalogue::FakeCatalogue;
 
 pub use mail::MailSink;
 
@@ -202,6 +205,9 @@ impl Api {
             argon2_parallelism: 1,
             argon2_concurrency: 4,
             session_lifetime_seconds: 30 * 24 * 60 * 60,
+            catalogue_url: "http://127.0.0.1:1".to_string(),
+            catalogue_key_file: None,
+            catalogue_timeout_ms: 500,
         };
         configure(&mut settings);
         let state = Arc::new(AppState::start(pool, settings).expect("the backend starts"));
@@ -431,5 +437,17 @@ pub async fn signed_in_user(api: &Api) -> SignedInUser {
         "Ada",
         "correct horse battery staple",
     )
+    .await
+}
+
+/// The API served in the test process, pointed at the fake Catalogue API with
+/// its key file and a short timeout, so a hung stub is a 504 quickly.
+pub async fn api_with_catalogue(env: &TestEnv, catalogue: &FakeCatalogue) -> Api {
+    let key_file = catalogue.key_file();
+    Api::start_with(env, |settings| {
+        settings.catalogue_url.clone_from(&catalogue.base_url);
+        settings.catalogue_key_file = Some(key_file);
+        settings.catalogue_timeout_ms = 200;
+    })
     .await
 }
