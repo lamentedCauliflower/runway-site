@@ -91,11 +91,12 @@ thumbnail() { # width height -> "width height"
   fi
 }
 
-# One file upload: $1 the SVG's label, $2 and $3 its size. Stores sha256, size,
-# width and height in the sha, size, width and height globals for the SQL.
+# One file upload: $1 the SVG's label, $2 and $3 its size, $4 its colour.
+# Stores sha256, size, width and height in the sha, size, width and height
+# globals for the SQL.
 store_rendition() {
   printf '<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s" viewBox="0 0 %s %s"><rect width="%s" height="%s" fill="%s"/><text x="50%%" y="50%%" fill="#ffffff" font-family="sans-serif" font-size="64" text-anchor="middle" dominant-baseline="middle">%s</text></svg>' \
-    "$2" "$3" "$2" "$3" "$2" "$3" "$colour" "$1" > "$file"
+    "$2" "$3" "$2" "$3" "$2" "$3" "$4" "$1" > "$file"
   sha=$(sha256sum "$file" | cut -d' ' -f1)
   size=$(stat -c%s "$file")
   width=$2
@@ -134,8 +135,7 @@ store_rendition() {
     echo "INSERT INTO image_collection (source_id, ref, url, collection_id, kind)"
     echo "  SELECT :source_id, '$ref', 'https://sample.invalid/$ref', collection_id, '$kind'"
     echo "  FROM collection_source_ref"
-    echo "  WHERE source_id = :source_id AND ref = 'collection-$((collection + 1))'"
-    echo "  RETURNING id AS image_collection_id \\gset"
+    echo "  WHERE source_id = :source_id AND ref = 'collection-$((collection + 1))';"
   done
 
   position=0
@@ -159,7 +159,7 @@ store_rendition() {
         else
           read -r width height <<< "$(thumbnail "$full_width" "$full_height")"
         fi
-        store_rendition "$kind $image_ref $rendition" "$width" "$height"
+        store_rendition "$kind $image_ref $rendition" "$width" "$height" "$colour"
         echo "INSERT INTO stored_object (sha256, byte_size, width, height, content_type)"
         echo "  VALUES (decode('$sha', 'hex'), $size, $width, $height, 'image/svg+xml')"
         echo "  ON CONFLICT (sha256) DO NOTHING;"

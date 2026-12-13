@@ -31,10 +31,10 @@ Run it against any runway database and bucket of its own:
 
 ```sh
 DATABASE_URL="$RUNWAY_DATABASE_URL" nix run .#sample-catalogue
-devenv up -d && devenv shell -- ./scripts/sample-catalogue.sh   # the tree, not git's
+devenv up -d && devenv shell -- bash -c 'DATABASE_URL="$RUNWAY_DATABASE_URL" ./scripts/sample-catalogue.sh'   # the tree, not git's
 ```
 
-It reads `DATABASE_URL`, `RUNWAY_S3_ENDPOINT`, `RUNWAY_S3_ACCESS_KEY_ID`, `RUNWAY_S3_SECRET_ACCESS_KEY`, and optionally `RUNWAY_S3_REGION` and `RUNWAY_S3_BUCKET` (default `runway`). The VM test of ticket #40 reuses the flake app.
+It reads `DATABASE_URL`, `RUNWAY_S3_ENDPOINT`, `RUNWAY_S3_ACCESS_KEY_ID`, `RUNWAY_S3_SECRET_ACCESS_KEY`, and optionally `RUNWAY_S3_REGION` and `RUNWAY_S3_BUCKET` (default `runway`). `nix run .#sample-catalogue-test` loads it twice into a fresh database on runway's migrations and fails unless the second run changes nothing; `devenv test` runs it. The VM test of ticket #40 reuses the flake app.
 
 ### The manual check
 

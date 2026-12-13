@@ -4,6 +4,7 @@
 # loaded everything the loader promises.
 #
 #   devenv shell -- ./scripts/sample-catalogue-test.sh
+#   nix run .#sample-catalogue-test     (from the repository root)
 #
 # It needs the Postgres and RustFS that devenv runs, reached through PGHOST and
 # PGPORT and the RUNWAY_S3_* settings, sqlx and psql on PATH, and runway's
@@ -13,6 +14,7 @@ set -euo pipefail
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd -- "$SCRIPT_DIR/.." && pwd)
 MIGRATIONS_DIR=${RUNWAY_MIGRATIONS:?RUNWAY_MIGRATIONS must name runway migrations}
+SAMPLE_CATALOGUE=${RUNWAY_SAMPLE_CATALOGUE:-$REPO_ROOT/scripts/sample-catalogue.sh}
 DB_NAME=runway_site_sample_test_$$_$RANDOM
 DB_USER=${PGUSER:-$(id -un)}
 DATABASE_URL="postgres:///$DB_NAME?host=$PGHOST&port=$PGPORT&user=$DB_USER"
@@ -51,7 +53,7 @@ sqlx migrate run --source "$MIGRATIONS_DIR" --database-url "$DATABASE_URL" >/dev
   fail "could not apply runway's migrations"
 
 log "loading the sample catalogue"
-DATABASE_URL="$DATABASE_URL" "$REPO_ROOT/scripts/sample-catalogue.sh" ||
+DATABASE_URL="$DATABASE_URL" "$SAMPLE_CATALOGUE" ||
   fail "the sample catalogue did not load"
 
 first=$(counts) || fail "could not count the loaded catalogue"
@@ -59,7 +61,7 @@ first=$(counts) || fail "could not count the loaded catalogue"
   fail "the sample catalogue holds '$first', not 5|8|10|20|40|40"
 
 log "loading it again; nothing may change"
-DATABASE_URL="$DATABASE_URL" "$REPO_ROOT/scripts/sample-catalogue.sh" ||
+DATABASE_URL="$DATABASE_URL" "$SAMPLE_CATALOGUE" ||
   fail "the second load failed instead of doing nothing"
 second=$(counts) || fail "could not count the catalogue after the second load"
 [ "$first" = "$second" ] || fail "the second load changed $first into $second"
