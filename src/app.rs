@@ -25,6 +25,12 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/sign-out", post(sessions::sign_out))
         .route("/me", get(sessions::me))
         .route("/images", get(catalogue::images))
+        .route("/images/{id}", get(catalogue::image))
+        .route(
+            "/image-collections/{id}/images",
+            get(catalogue::image_collection_images),
+        )
+        .route("/collections/{id}", get(catalogue::collection))
         .route("/cities", get(catalogue::cities))
         .route("/me/email", post(accounts::request_email_change))
         .route("/me/email/confirm", post(accounts::confirm_email_change))
