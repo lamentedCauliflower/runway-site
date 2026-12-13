@@ -101,7 +101,7 @@ fn quota(requests: u32, seconds: u64) -> Quota {
     let burst = NonZeroU32::new(requests).unwrap_or(NonZeroU32::MIN);
     let period = Duration::from_secs(seconds) / burst.get();
     Quota::with_period(period)
-        .map_or_else(|| Quota::per_second(NonZeroU32::MIN), |quota| quota)
+        .unwrap_or_else(|| Quota::per_second(NonZeroU32::MIN))
         .allow_burst(burst)
 }
 
@@ -113,7 +113,7 @@ pub fn client_ip(peer: SocketAddr, headers: &HeaderMap, trusted: &[IpAddr]) -> I
     headers
         .get_all("x-forwarded-for")
         .iter()
-        .last()
+        .next_back()
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.rsplit(',').next())
         .and_then(|value| value.trim().parse().ok())

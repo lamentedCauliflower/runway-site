@@ -323,7 +323,7 @@ async fn sign_in_wait(state: &AppState, user_id: i64) -> Result<Option<Duration>
     let delay = Duration::from_millis(delay_ms);
     let elapsed = Duration::try_from_secs_f64(elapsed_seconds).unwrap_or(Duration::ZERO);
     if delay > elapsed {
-        Ok(Some(delay - elapsed))
+        Ok(delay.checked_sub(elapsed))
     } else {
         Ok(None)
     }
