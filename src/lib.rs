@@ -15,6 +15,7 @@ mod csrf;
 mod error;
 mod mail;
 mod openapi;
+pub mod passwords;
 mod sessions;
 mod settings;
 mod shutdown;
