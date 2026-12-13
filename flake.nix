@@ -18,6 +18,8 @@
         runway-site = final.callPackage ./package.nix { };
       };
 
+      nixosModules.default = import ./nix/module.nix { inherit self; };
+
       packages = forEachSystem (
         pkgs: _system:
         let
@@ -56,8 +58,12 @@
       );
 
       checks = forEachSystem (
-        _pkgs: system: {
+        pkgs: system: {
           inherit (self.packages.${system}) sample-catalogue sample-catalogue-test runway-site;
+          module-import = import ./nix/module-import-test.nix {
+            inherit (pkgs) lib;
+            inherit pkgs self;
+          };
         }
       );
 
