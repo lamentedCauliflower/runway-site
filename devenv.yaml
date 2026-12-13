@@ -5,3 +5,6 @@ inputs:
     url: github:NixOS/nixpkgs/nixos-unstable
   runway:
     url: git+https://ferromancer.luna.monkeymeat.xyz/gitea/ferro/runway.git?ref=main
+    inputs:
+      nixpkgs:
+        follows: nixpkgs

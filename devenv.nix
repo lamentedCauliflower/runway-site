@@ -18,9 +18,18 @@ let
   runway = inputs.runway.packages.${pkgs.stdenv.hostPlatform.system}.runway;
   runwayMigrations = "${inputs.runway}/migrations";
 
+  # Each base port is named once: `ports.*.allocate` takes the first free port
+  # from it, and `env` below defaults to it.
+  apiPortBase = 8080;
+  adminPortBase = 8081;
+  sitePortBase = 8082;
+
   apiPort = config.processes."runway-api".ports.api.value;
   adminPort = config.processes."runway-api".ports.admin.value;
   sitePort = config.processes.site.ports.http.value;
+
+  # Mailpit's SMTP address, as its service declares it.
+  mailpitSmtp = lib.splitString ":" config.services.mailpit.smtpListenAddress;
 
   # The site's Declared Client and its key: fixed, documented dev values
   # (runway's ADR 0013), not secrets, so the store may hold them.
@@ -93,14 +102,14 @@ in
     RUNWAY_S3_ACCESS_KEY_ID = config.env.RUSTFS_ACCESS_KEY;
     RUNWAY_S3_SECRET_ACCESS_KEY = config.env.RUSTFS_SECRET_KEY;
 
-    # The Catalogue API's default port, which `runway-api` below also takes;
-    # the site's own process overrides it when devenv has to allocate another.
-    RUNWAY_SITE_LISTEN = "127.0.0.1:8082";
-    RUNWAY_SITE_PUBLIC_URL = "http://127.0.0.1:8082";
-    RUNWAY_SITE_CATALOGUE_URL = "http://127.0.0.1:8080";
+    # The base ports; each process below overrides these with the port devenv
+    # allocated to it.
+    RUNWAY_SITE_LISTEN = "127.0.0.1:${toString sitePortBase}";
+    RUNWAY_SITE_PUBLIC_URL = "http://127.0.0.1:${toString sitePortBase}";
+    RUNWAY_SITE_CATALOGUE_URL = "http://127.0.0.1:${toString apiPortBase}";
     RUNWAY_SITE_CATALOGUE_KEY_FILE = "${devCredentials}/client-key.runway-site.0";
-    RUNWAY_SITE_SMTP_HOST = "127.0.0.1";
-    RUNWAY_SITE_SMTP_PORT = "1025";
+    RUNWAY_SITE_SMTP_HOST = lib.head mailpitSmtp;
+    RUNWAY_SITE_SMTP_PORT = lib.last mailpitSmtp;
     RUNWAY_SITE_SMTP_TLS = "none";
   };
 
@@ -108,9 +117,9 @@ in
   # process runs under `devenv test`, which starts the services only.
   processes = lib.optionalAttrs (!config.devenv.isTesting) {
     "runway-api" = {
-      exec = "exec ${runway}/bin/runway-api";
-      ports.api.allocate = 8080;
-      ports.admin.allocate = 8081;
+      exec = "exec ${lib.getExe' runway "runway-api"}";
+      ports.api.allocate = apiPortBase;
+      ports.admin.allocate = adminPortBase;
       env = {
         DATABASE_URL = runwayDatabaseUrl;
         RUNWAY_API_LISTEN = "127.0.0.1:${toString apiPort}";
@@ -132,7 +141,7 @@ in
 
     site = {
       exec = "exec cargo run --bin runway-site";
-      ports.http.allocate = 8082;
+      ports.http.allocate = sitePortBase;
       env = {
         RUNWAY_SITE_LISTEN = "127.0.0.1:${toString sitePort}";
         RUNWAY_SITE_PUBLIC_URL = "http://127.0.0.1:${toString sitePort}";
@@ -142,6 +151,7 @@ in
       };
       after = [
         "devenv:processes:postgres"
+        "devenv:processes:mailpit"
         "runway:sample-catalogue"
       ];
     };
@@ -163,7 +173,7 @@ in
     RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
     cargo test --all-features
     nix run .#schema-test
-    RUNWAY_MIGRATIONS=${lib.escapeShellArg runwayMigrations} ./scripts/sample-catalogue-test.sh
+    RUNWAY_MIGRATIONS=${lib.escapeShellArg runwayMigrations} nix run .#sample-catalogue-test
     nix fmt -- --ci
     statix check .
     deadnix --fail .
