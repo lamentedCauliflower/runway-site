@@ -8,7 +8,7 @@
 # serves it like crawled Images. The placeholder Renditions are SVG, which the
 # schema's image_media_type admits and a browser renders in an <img>.
 #
-# Everything is one transaction that inserts the `sample` Source last, so a
+# Everything is one transaction that first inserts the `sample` Source, so a
 # failed load leaves no row behind and a second run finds the Source and does
 # nothing. The objects it uploads are named by their sha256, so a second run
 # would overwrite the same bytes.

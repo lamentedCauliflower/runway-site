@@ -25,7 +25,7 @@ The data lives in `.devenv/state/`, so it survives a restart; remove that direct
 
 ### The sample catalogue
 
-`scripts/sample-catalogue.sh`, also `nix run .#sample-catalogue`, loads a few Designers and Collections across Seasons, Categories, Genders and Cities, one Image Collection of every kind, and Images of varied aspect ratios whose full and thumbnail Renditions are generated as SVG and stored in RustFS at their sha256. It writes only through runway's own schema and storage, and it is one transaction that inserts the `sample` Source last, so a second run does nothing and a failed one leaves no row behind.
+`scripts/sample-catalogue.sh`, also `nix run .#sample-catalogue`, loads a few Designers and Collections across Seasons, Categories, Genders and Cities, one Image Collection of every kind, and Images of varied aspect ratios whose full and thumbnail Renditions are generated as SVG and stored in RustFS at their sha256. It writes only through runway's own schema and storage, and its first statement inserts the `sample` Source in one transaction, so a second run does nothing and a failed one leaves no row behind.
 
 Run it against any runway database and bucket of its own:
 
