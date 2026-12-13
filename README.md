@@ -218,9 +218,9 @@ The API is JSON under `/api`. Its OpenAPI 3 description is generated from the ha
 - **The signed-in User:** `POST /api/sign-out`; `GET`, `PATCH` and `DELETE /api/me`; `PUT /api/me/password`; `POST /api/me/email` and `/api/me/email/confirm`.
 - **The catalogue:** `GET /api/images` (the Feed), `/api/images/{id}`, `/api/cities`, `/api/seasons`, `/api/designers`, `/api/designers/{id}`, `/api/collections/{id}` and `/api/image-collections/{id}/images`.
 - **Likes:** `PUT` and `DELETE /api/images/{id}/like`, and `GET /api/likes`.
-- **Boards and Saves:** `POST /api/boards`; `PATCH` and `DELETE /api/boards/{id}`; `GET /api/boards/{id}/saves`; `PUT` and `DELETE /api/boards/{id}/saves/{image_id}`.
+- **Boards and Saves:** `GET` and `POST /api/boards`; `PATCH` and `DELETE /api/boards/{id}`; `GET /api/boards/{id}/saves`; `PUT` and `DELETE /api/boards/{id}/saves/{image_id}`.
 
-Every path but the open accounts and the description needs a live session; without one, and for an unknown path under `/api`, the answer is 401. A failed request has the body `{"error": {"code": "…", "message": "…"}}`, with a `guidance` sentence when a password is refused, and a 429 has `Retry-After`. Lists are paged: send the previous page's `next_cursor` as `cursor`.
+Every path but the open accounts and the description needs a live session; without one, and for an unknown path under `/api`, the answer is 401. A failed request has the body `{"error": {"code": "…", "message": "…"}}`, with a `guidance` sentence when a password is refused, and a 429 has `Retry-After`. The Feed, Likes and a Board's Saves are paged: send the previous page's `next_cursor` as `cursor`. The Boards list is not paged.
 
 ### Sign-in, the cookie and the CSRF rules
 
