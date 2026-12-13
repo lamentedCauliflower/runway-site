@@ -1,4 +1,5 @@
-//! The Catalogue API client, the Feed and the City filter's values.
+//! The Catalogue API client, the Feed, the City filter's values, the Designer
+//! index and a Designer's page.
 //!
 //! One Declared Client's key is read from a file at start and sent as a bearer
 //! token. A call that fails answers 502 and one that runs past the timeout
@@ -70,7 +71,27 @@ pub struct ImageCollectionItem {
     pub kind: String,
 }
 
-/// A Collection inside an Image item, which carries no Cover.
+/// One Collection with its Image Collections.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct CollectionDetail {
+    /// The survivor's id, which a merged id resolves to.
+    pub id: i64,
+    /// Its Designer.
+    pub designer: DesignerItem,
+    /// Its Season.
+    pub season: SeasonItem,
+    /// Its Category, such as `ready_to_wear`.
+    pub category: String,
+    /// Its Gender: `women` or `men`.
+    pub gender: String,
+    /// The City it was shown in, or `null` when the catalogue does not know.
+    pub city: Option<CityItem>,
+    /// The Image Collections of it and of the Collections merged into it.
+    pub image_collections: Vec<ImageCollectionItem>,
+}
+
+/// A Collection, in an Image item or a Designer's page, which carries no
+/// Cover.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct CollectionItem {
     /// The Collection's id, which a merged id resolves to.
@@ -87,13 +108,44 @@ pub struct CollectionItem {
     pub city: Option<CityItem>,
 }
 
-/// One Designer in an Image's Collection.
+/// One Designer in a list, such as an Image's Collection or the Designer
+/// index.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct DesignerItem {
     /// The database id, which a merged Designer's id resolves to.
     pub id: i64,
     /// The Designer's name as the catalogue stores it.
     pub name: String,
+}
+
+/// A page of Designers and where to continue.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct DesignerList {
+    /// The page's Designers, in the Catalogue API's order.
+    pub items: Vec<DesignerItem>,
+    /// The Catalogue API's opaque cursor of the next page, or `null` on the
+    /// last page.
+    pub next_cursor: Option<String>,
+}
+
+/// One Designer with its Collections, newest Season first.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct DesignerDetail {
+    /// The surviving Designer's id, which a merged Designer's id resolves to.
+    pub id: i64,
+    /// The Designer's name as the catalogue stores it.
+    pub name: String,
+    /// The visible Collections, newest Season first.
+    pub collections: Vec<CollectionItem>,
+}
+
+/// The Designer index's query: the search text and the Catalogue API's cursor.
+#[derive(Debug, Deserialize)]
+pub struct DesignerQuery {
+    /// Search text; the Catalogue API ranks the closest name first.
+    pub q: Option<String>,
+    /// The Catalogue API's opaque cursor of the previous page's `next_cursor`.
+    pub cursor: Option<String>,
 }
 
 /// A Collection's Season: the year and its term.
@@ -156,6 +208,13 @@ pub struct CityList {
     pub items: Vec<CityItem>,
     /// Always `null`: the Cities are never paged.
     pub next_cursor: Option<String>,
+}
+
+/// A paged catalogue page's query.
+#[derive(Debug, Deserialize)]
+pub struct PageQuery {
+    /// The site's opaque cursor of the previous page's `next_cursor`.
+    pub cursor: Option<String>,
 }
 
 /// A page of Images, as the Likes list and a Board's Saves take it: the page
@@ -492,6 +551,92 @@ pub async fn images(
     Json(page).into_response()
 }
 
+/// The A to Z Designer index, or the Designers closest to `q`, paged by the
+/// Catalogue API's cursor.
+///
+/// # Errors
+/// Returns 502 when the Catalogue API fails and 504 when it times out.
+#[utoipa::path(
+    get,
+    path = "/api/designers",
+    params(
+        ("q" = Option<String>, Query, description = "Search text; the Catalogue API ranks the closest name first."),
+        ("cursor" = Option<String>, Query, description = "The Catalogue API's opaque cursor of the previous page's next_cursor; absent for the first page."),
+    ),
+    responses(
+        (status = 200, description = "A page of Designers", body = DesignerList),
+        (status = 401, description = "No live session", body = ErrorBody),
+        (status = 502, description = "The Catalogue API failed", body = ErrorBody),
+        (status = 504, description = "The Catalogue API timed out", body = ErrorBody)
+    ),
+    security(("session" = []))
+)]
+pub async fn designers(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<DesignerQuery>,
+) -> Response {
+    let mut params = Vec::new();
+    if let Some(q) = query.q.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
+        params.push(("q", q.to_string()));
+    }
+    if let Some(cursor) = query.cursor {
+        params.push(("cursor", cursor));
+    }
+    match state
+        .catalogue
+        .get::<DesignerList>("/v1/designers", &params)
+        .await
+    {
+        Ok(page) => Json(page).into_response(),
+        Err(err) => failed(err),
+    }
+}
+
+/// One Designer with its Collections, newest Season first. A merged id answers
+/// with its survivor; an unknown or Hidden one is 404.
+///
+/// # Errors
+/// Returns 404 when the Catalogue API does not know the Designer, 502 when it
+/// fails and 504 when it times out.
+#[utoipa::path(
+    get,
+    path = "/api/designers/{id}",
+    params(
+        ("id" = i64, Path, description = "The Designer's id; a merged id answers with its survivor."),
+    ),
+    responses(
+        (status = 200, description = "The Designer and its Collections", body = DesignerDetail),
+        (status = 401, description = "No live session", body = ErrorBody),
+        (status = 404, description = "The Designer is unknown or Hidden", body = ErrorBody),
+        (status = 502, description = "The Catalogue API failed", body = ErrorBody),
+        (status = 504, description = "The Catalogue API timed out", body = ErrorBody)
+    ),
+    security(("session" = []))
+)]
+pub async fn designer(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    // Parsing here keeps a path from reaching another Catalogue API endpoint.
+    let Ok(id) = id.parse::<i64>() else {
+        return unknown_designer();
+    };
+    match state
+        .catalogue
+        .get::<DesignerDetail>(&format!("/v1/designers/{id}"), &[])
+        .await
+    {
+        Ok(detail) => Json(detail).into_response(),
+        Err(CatalogueError::Failure(StatusCode::NOT_FOUND)) => unknown_designer(),
+        Err(err) => failed(err),
+    }
+}
+
+fn unknown_designer() -> Response {
+    error::fail(
+        StatusCode::NOT_FOUND,
+        "not_found",
+        "the Designer does not exist",
+    )
+}
+
 /// The City filter's values, from the Catalogue API.
 ///
 /// # Errors
@@ -512,6 +657,167 @@ pub async fn cities(State(state): State<Arc<AppState>>) -> Response {
         Ok(cities) => Json(cities).into_response(),
         Err(err) => failed(err),
     }
+}
+
+/// A Collection with its Image Collections.
+///
+/// # Errors
+/// Returns 404 when the Catalogue API knows no visible Collection, 502 when it
+/// fails and 504 when it times out.
+#[utoipa::path(
+    get,
+    path = "/api/collections/{id}",
+    params(
+        ("id" = i64, Path, description = "The Collection's id, or the id of one merged into it."),
+    ),
+    responses(
+        (status = 200, description = "The Collection and its Image Collections", body = CollectionDetail),
+        (status = 401, description = "No live session", body = ErrorBody),
+        (status = 404, description = "No visible Collection with that id", body = ErrorBody),
+        (status = 502, description = "The Catalogue API failed", body = ErrorBody),
+        (status = 504, description = "The Catalogue API timed out", body = ErrorBody)
+    ),
+    security(("session" = []))
+)]
+pub async fn collection(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    let Some(id) = catalogue_id(&id) else {
+        return not_found();
+    };
+    match state
+        .catalogue
+        .get::<CollectionDetail>(&format!("/v1/collections/{id}"), &[])
+        .await
+    {
+        Ok(collection) => Json(collection).into_response(),
+        Err(err) => page_failed(err),
+    }
+}
+
+/// An Image Collection's Images in show order, paged.
+///
+/// # Errors
+/// Returns 400 for a cursor it cannot read, 404 when the Catalogue API knows no
+/// visible Image Collection, 502 when it fails, 504 when it times out, and 500
+/// when the database fails.
+#[utoipa::path(
+    get,
+    path = "/api/image-collections/{id}/images",
+    params(
+        ("id" = i64, Path, description = "The Image Collection's id."),
+        ("cursor" = Option<String>, Query, description = "The site's opaque cursor of the previous page's next_cursor; absent for the first page."),
+    ),
+    responses(
+        (status = 200, description = "A page of the Image Collection's Images", body = ImageList),
+        (status = 400, description = "The cursor cannot be read", body = ErrorBody),
+        (status = 401, description = "No live session", body = ErrorBody),
+        (status = 404, description = "No visible Image Collection with that id", body = ErrorBody),
+        (status = 502, description = "The Catalogue API failed", body = ErrorBody),
+        (status = 504, description = "The Catalogue API timed out", body = ErrorBody),
+        (status = 500, description = "The request failed", body = ErrorBody)
+    ),
+    security(("session" = []))
+)]
+pub async fn image_collection_images(
+    State(state): State<Arc<AppState>>,
+    Extension(session): Extension<SessionUser>,
+    Path(id): Path<String>,
+    Query(query): Query<PageQuery>,
+) -> Response {
+    let Some(id) = catalogue_id(&id) else {
+        return not_found();
+    };
+    let cursor = match query.cursor.as_deref() {
+        Some(value) => match decode_cursor(value) {
+            Ok(cursor) => cursor.cursor,
+            Err(response) => return response,
+        },
+        None => None,
+    };
+    let mut params = Vec::new();
+    if let Some(cursor) = &cursor {
+        params.push(("cursor", cursor.clone()));
+    }
+    let mut page: ImageList = match state
+        .catalogue
+        .get(&format!("/v1/image-collections/{id}/images"), &params)
+        .await
+    {
+        Ok(page) => page,
+        Err(err) => return page_failed(err),
+    };
+    if let Err(err) = mark(&state, session.user_id, &mut page.items).await {
+        tracing::error!(error = %err, "marking an Image Collection's Images");
+        return error::internal();
+    }
+    page.next_cursor = page.next_cursor.map(|next| {
+        encode_cursor(&Cursor {
+            seed: None,
+            cursor: Some(next),
+        })
+    });
+    Json(page).into_response()
+}
+
+/// One Image with its Designer, Collection and the signed-in User's marks.
+///
+/// # Errors
+/// Returns 404 when the Catalogue API knows no visible Image, 502 when it fails,
+/// 504 when it times out, and 500 when the database fails.
+#[utoipa::path(
+    get,
+    path = "/api/images/{id}",
+    params(
+        ("id" = i64, Path, description = "The Image's id."),
+    ),
+    responses(
+        (status = 200, description = "The Image, its Designer, its Collection and its marks", body = ImageItem),
+        (status = 401, description = "No live session", body = ErrorBody),
+        (status = 404, description = "No visible Image with that id", body = ErrorBody),
+        (status = 502, description = "The Catalogue API failed", body = ErrorBody),
+        (status = 504, description = "The Catalogue API timed out", body = ErrorBody),
+        (status = 500, description = "The request failed", body = ErrorBody)
+    ),
+    security(("session" = []))
+)]
+pub async fn image(
+    State(state): State<Arc<AppState>>,
+    Extension(session): Extension<SessionUser>,
+    Path(id): Path<String>,
+) -> Response {
+    let Some(id) = catalogue_id(&id) else {
+        return not_found();
+    };
+    let mut image: ImageItem = match state.catalogue.get(&format!("/v1/images/{id}"), &[]).await {
+        Ok(image) => image,
+        Err(err) => return page_failed(err),
+    };
+    if let Err(err) = mark(&state, session.user_id, std::slice::from_mut(&mut image)).await {
+        tracing::error!(error = %err, "marking an Image");
+        return error::internal();
+    }
+    Json(image).into_response()
+}
+
+/// Reads a path id the way the Catalogue API does: anything else is no page.
+fn catalogue_id(value: &str) -> Option<i64> {
+    value.parse().ok()
+}
+
+/// The response for a catalogue page: a 404 passes through, anything else
+/// that is not a success is a gateway failure.
+fn page_failed(err: CatalogueError) -> Response {
+    match err {
+        CatalogueError::Failure(StatusCode::NOT_FOUND) => not_found(),
+        other => failed(other),
+    }
+}
+
+fn not_found() -> Response {
+    error::fail(
+        StatusCode::NOT_FOUND,
+        "not_found",
+        "the catalogue has no such page",
+    )
 }
 
 /// Likes an Image, or answers as if it did: a second Like leaves one row.

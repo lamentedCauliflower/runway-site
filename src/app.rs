@@ -33,6 +33,12 @@ pub fn router(state: Arc<AppState>) -> Router {
         )
         .route("/me/password", put(me::change_password))
         .route("/images", get(catalogue::images))
+        .route("/images/{id}", get(catalogue::image))
+        .route(
+            "/image-collections/{id}/images",
+            get(catalogue::image_collection_images),
+        )
+        .route("/collections/{id}", get(catalogue::collection))
         .route(
             "/images/{id}/like",
             put(catalogue::like_image).delete(catalogue::unlike_image),
@@ -49,6 +55,8 @@ pub fn router(state: Arc<AppState>) -> Router {
             put(boards::save_image).delete(boards::unsave_image),
         )
         .route("/cities", get(catalogue::cities))
+        .route("/designers", get(catalogue::designers))
+        .route("/designers/{id}", get(catalogue::designer))
         .route("/me/email", post(accounts::request_email_change))
         .route("/me/email/confirm", post(accounts::confirm_email_change))
         .route_layer(middleware::from_fn_with_state(

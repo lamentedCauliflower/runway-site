@@ -11,8 +11,9 @@ use crate::accounts::{
 };
 use crate::boards::{BoardItem, BoardRequest};
 use crate::catalogue::{
-    CityItem, CityList, CollectionItem, DesignerItem, ImageCollectionItem, ImageItem, ImageList,
-    ImageRendition, ImageRenditions, SeasonItem,
+    CityItem, CityList, CollectionDetail, CollectionItem, DesignerDetail, DesignerItem,
+    DesignerList, ImageCollectionItem, ImageItem, ImageList, ImageRendition, ImageRenditions,
+    SeasonItem,
 };
 use crate::error::{ErrorBody, ErrorDetail};
 use crate::me::{ChangePasswordRequest, DeleteAccountRequest, DisplayNameRequest};
@@ -39,10 +40,15 @@ use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
         crate::me::change_password,
         crate::me::delete_account,
         crate::catalogue::images,
+        crate::catalogue::image,
+        crate::catalogue::image_collection_images,
+        crate::catalogue::collection,
         crate::catalogue::like_image,
         crate::catalogue::unlike_image,
         crate::catalogue::likes,
         crate::catalogue::cities,
+        crate::catalogue::designers,
+        crate::catalogue::designer,
         crate::accounts::request_email_change,
         crate::accounts::confirm_email_change,
         crate::boards::create_board,
@@ -71,8 +77,11 @@ use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
         ImageItem,
         ImageList,
         ImageCollectionItem,
+        CollectionDetail,
         CollectionItem,
         DesignerItem,
+        DesignerList,
+        DesignerDetail,
         SeasonItem,
         ImageRendition,
         ImageRenditions,

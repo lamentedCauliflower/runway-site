@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -45,6 +45,11 @@ impl Recorded {
 
 struct Inner {
     images: Mutex<(Vec<Value>, Option<String>)>,
+    image_collection_images: Mutex<Option<(Vec<Value>, Option<String>)>>,
+    collection: Mutex<Option<Value>>,
+    image: Mutex<Option<Value>>,
+    designers: Mutex<(Vec<Value>, Option<String>)>,
+    designer_details: Mutex<HashMap<i64, Value>>,
     requests: Mutex<Vec<Recorded>>,
     fail: Mutex<bool>,
     hang: Mutex<bool>,
@@ -63,6 +68,14 @@ impl FakeCatalogue {
     pub async fn start() -> Self {
         let inner = Arc::new(Inner {
             images: Mutex::new((vec![image(1)], Some("upstream-page-2".to_string()))),
+            image_collection_images: Mutex::new(Some((
+                vec![image_at(11, 0), image_at(12, 1)],
+                Some("show-page-2".to_string()),
+            ))),
+            collection: Mutex::new(Some(collection(77))),
+            image: Mutex::new(Some(image(11))),
+            designers: Mutex::new((Vec::new(), Some("designer-page-2".to_string()))),
+            designer_details: Mutex::new(HashMap::new()),
             requests: Mutex::new(Vec::new()),
             fail: Mutex::new(false),
             hang: Mutex::new(false),
@@ -73,8 +86,16 @@ impl FakeCatalogue {
         let address = listener.local_addr().expect("the fake catalogue's address");
         let app = Router::new()
             .route("/v1/images", get(images))
+            .route("/v1/images/{id}", get(image_by_id))
+            .route(
+                "/v1/image-collections/{id}/images",
+                get(image_collection_images),
+            )
+            .route("/v1/collections/{id}", get(collection_by_id))
             .route("/v1/images/batch", get(batch))
             .route("/v1/cities", get(cities))
+            .route("/v1/designers", get(designers))
+            .route("/v1/designers/{id}", get(one_designer))
             .with_state(Arc::clone(&inner));
         tokio::spawn(async move {
             axum::serve(listener, app)
@@ -107,6 +128,45 @@ impl FakeCatalogue {
     /// The page cursor every call answers with.
     pub fn set_next_cursor(&self, next: Option<String>) {
         self.inner.images.lock().expect("the images").1 = next;
+    }
+
+    /// The Images and cursor an Image Collection's page answers with, or 404
+    /// for `None`.
+    pub fn set_image_collection_images(&self, images: Option<Vec<Value>>, next: Option<String>) {
+        *self
+            .inner
+            .image_collection_images
+            .lock()
+            .expect("the Image Collection's Images") = images.map(|images| (images, next));
+    }
+
+    /// The Collection a page answers with, or 404 for `None`.
+    pub fn set_collection(&self, collection: Option<Value>) {
+        *self.inner.collection.lock().expect("the Collection") = collection;
+    }
+
+    /// The Image a page answers with, or 404 for `None`.
+    pub fn set_image(&self, image: Option<Value>) {
+        *self.inner.image.lock().expect("the Image") = image;
+    }
+
+    /// The Designers every index call answers with.
+    pub fn set_designers(&self, designers: Vec<Value>) {
+        self.inner.designers.lock().expect("the designers").0 = designers;
+    }
+
+    /// The Designer page cursor every index call answers with.
+    pub fn set_designers_next_cursor(&self, next: Option<String>) {
+        self.inner.designers.lock().expect("the designers").1 = next;
+    }
+
+    /// One Designer's detail, answered by its id and any alias given for it.
+    pub fn set_designer(&self, id: i64, detail: Value) {
+        self.inner
+            .designer_details
+            .lock()
+            .expect("the designer details")
+            .insert(id, detail);
     }
 
     /// Answer every call with 500.
@@ -145,6 +205,121 @@ async fn images(
     }
     let (items, next_cursor) = inner.images.lock().expect("the images").clone();
     Json(json!({ "items": items, "next_cursor": next_cursor })).into_response()
+}
+
+async fn designers(
+    State(inner): State<Arc<Inner>>,
+    headers: HeaderMap,
+    Query(query): Query<Vec<(String, String)>>,
+) -> Response {
+    record(&inner, "/v1/designers", &headers, query);
+    if *inner.hang.lock().expect("the hang flag") {
+        tokio::time::sleep(HANG).await;
+    }
+    if *inner.fail.lock().expect("the failure flag") {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    let (items, next_cursor) = inner.designers.lock().expect("the designers").clone();
+    Json(json!({ "items": items, "next_cursor": next_cursor })).into_response()
+}
+
+async fn one_designer(
+    State(inner): State<Arc<Inner>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    Query(query): Query<Vec<(String, String)>>,
+) -> Response {
+    record(&inner, &format!("/v1/designers/{id}"), &headers, query);
+    if *inner.hang.lock().expect("the hang flag") {
+        tokio::time::sleep(HANG).await;
+    }
+    if *inner.fail.lock().expect("the failure flag") {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    let Ok(id) = id.parse::<i64>() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match inner
+        .designer_details
+        .lock()
+        .expect("the designer details")
+        .get(&id)
+    {
+        Some(detail) => Json(detail.clone()).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+async fn image_by_id(
+    State(inner): State<Arc<Inner>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    record(&inner, &format!("/v1/images/{id}"), &headers, Vec::new());
+    if *inner.hang.lock().expect("the hang flag") {
+        tokio::time::sleep(HANG).await;
+    }
+    if *inner.fail.lock().expect("the failure flag") {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    match inner.image.lock().expect("the Image").clone() {
+        Some(image) => Json(image).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+async fn image_collection_images(
+    State(inner): State<Arc<Inner>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    Query(query): Query<Vec<(String, String)>>,
+) -> Response {
+    record(
+        &inner,
+        &format!("/v1/image-collections/{id}/images"),
+        &headers,
+        query,
+    );
+    if *inner.hang.lock().expect("the hang flag") {
+        tokio::time::sleep(HANG).await;
+    }
+    if *inner.fail.lock().expect("the failure flag") {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    match inner
+        .image_collection_images
+        .lock()
+        .expect("the Image Collection's Images")
+        .clone()
+    {
+        Some((items, next_cursor)) => {
+            Json(json!({ "items": items, "next_cursor": next_cursor })).into_response()
+        }
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+async fn collection_by_id(
+    State(inner): State<Arc<Inner>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    record(
+        &inner,
+        &format!("/v1/collections/{id}"),
+        &headers,
+        Vec::new(),
+    );
+    if *inner.hang.lock().expect("the hang flag") {
+        tokio::time::sleep(HANG).await;
+    }
+    if *inner.fail.lock().expect("the failure flag") {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    match inner.collection.lock().expect("the Collection").clone() {
+        Some(collection) => Json(collection).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 async fn batch(
@@ -240,6 +415,102 @@ pub fn image(id: i64) -> Value {
             }
         }
     })
+}
+
+/// One Image at a given position in its Image Collection.
+pub fn image_at(id: i64, position: i32) -> Value {
+    let mut image = image(id);
+    image["position"] = json!(position);
+    image
+}
+
+/// One Collection with its Image Collections.
+pub fn collection(id: i64) -> Value {
+    json!({
+        "id": id,
+        "designer": { "id": 7, "name": "A Designer" },
+        "season": { "year": 2026, "term": "spring_summer" },
+        "category": "ready_to_wear",
+        "gender": "women",
+        "city": { "id": 3, "name": "Paris", "country": "France" },
+        "cover": null,
+        "image_collections": [
+            { "id": 41, "kind": "runway" },
+            { "id": 42, "kind": "details" }
+        ]
+    })
+}
+
+/// One Designer in the Catalogue API's list shape, with its Cover absent.
+pub fn designer(id: i64, name: &str) -> Value {
+    json!({ "id": id, "name": name, "cover": null })
+}
+
+/// One Collection in the Catalogue API's Designer detail shape.
+#[derive(Debug, Clone, Copy)]
+pub struct Collection<'a> {
+    /// The Collection's id.
+    pub id: i64,
+    /// Its Designer.
+    pub designer: Designer<'a>,
+    /// Its Season.
+    pub season: Season<'a>,
+    /// Its Category, such as `ready_to_wear`.
+    pub category: &'a str,
+    /// Its Gender: `women` or `men`.
+    pub gender: &'a str,
+    /// The City it was shown in, or `None` when the catalogue does not know.
+    pub city: Option<City<'a>>,
+}
+
+/// One Designer as a Collection names it.
+#[derive(Debug, Clone, Copy)]
+pub struct Designer<'a> {
+    /// The Designer's id.
+    pub id: i64,
+    /// The Designer's name.
+    pub name: &'a str,
+}
+
+/// A Collection's Season: the year and its term.
+#[derive(Debug, Clone, Copy)]
+pub struct Season<'a> {
+    /// The year it was shown.
+    pub year: i16,
+    /// Its term, such as `fall_winter`.
+    pub term: &'a str,
+}
+
+/// The City a Collection was shown in.
+#[derive(Debug, Clone, Copy)]
+pub struct City<'a> {
+    /// The City's id.
+    pub id: i64,
+    /// The City's name.
+    pub name: &'a str,
+    /// The City's country.
+    pub country: &'a str,
+}
+
+/// One Collection in the Catalogue API's Designer detail shape, with its Cover
+/// absent.
+pub fn designer_collection(fields: Collection<'_>) -> Value {
+    json!({
+        "id": fields.id,
+        "designer": { "id": fields.designer.id, "name": fields.designer.name },
+        "season": { "year": fields.season.year, "term": fields.season.term },
+        "category": fields.category,
+        "gender": fields.gender,
+        "city": fields.city.map(|city| json!({
+            "id": city.id, "name": city.name, "country": city.country
+        })),
+        "cover": null
+    })
+}
+
+/// One Designer with its Collections, in the Catalogue API's detail shape.
+pub fn designer_detail(id: i64, name: &str, collections: &[Value]) -> Value {
+    json!({ "id": id, "name": name, "cover": null, "collections": collections })
 }
 
 fn unique() -> u64 {
