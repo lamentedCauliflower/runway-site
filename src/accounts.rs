@@ -1,17 +1,21 @@
-//! Signing up and verifying an email address.
+//! Signing up, verifying an email address, and changing it.
 //!
 //! Sign-up hashes the password and writes exactly one mail in one transaction,
 //! whether or not the address already has an account, so neither the answer nor
 //! the time it takes says which. A new address gets a User, not yet Verified,
 //! and a verification mail; a known one gets a notice mail and no second
 //! account. The link's token is mailed as is and only its sha256 is stored.
+//!
+//! A signed-in User changes their address by asking for a link to the new one
+//! and following it. A new address that another account holds gets a notice
+//! instead, and the answer is the same either way.
 
 use std::sync::Arc;
 
 use argon2::password_hash::rand_core::{OsRng, RngCore};
 use argon2::password_hash::{PasswordHasher, SaltString};
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Extension, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
@@ -21,6 +25,7 @@ use unicode_normalization::UnicodeNormalization;
 use utoipa::ToSchema;
 
 use crate::error::{self, ErrorBody};
+use crate::sessions::SessionUser;
 use crate::state::AppState;
 
 /// The shortest password, counted in Unicode code points after NFC.
@@ -69,6 +74,29 @@ pub struct Accepted {
 pub struct Verified {
     /// What the site did.
     pub status: String,
+}
+
+/// An address a signed-in User asks to move their account to.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct EmailChangeRequest {
+    /// The new address, mailed a link if no account holds it.
+    pub email: String,
+}
+
+/// The token from an email-change link.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ConfirmEmailChangeRequest {
+    /// The token in the link's fragment, not its hash.
+    pub token: String,
+}
+
+/// A User whose address has changed.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EmailChanged {
+    /// What the site did.
+    pub status: String,
+    /// The address the account now has.
+    pub email: String,
 }
 
 /// Signs a visitor up, or tells an address that someone tried.
@@ -183,6 +211,92 @@ pub async fn resend(
     match store_resend(&state, email).await {
         Ok(()) => accepted(),
         Err(err) => internal(&err, "resending a verification mail"),
+    }
+}
+
+/// Asks to move the signed-in User's account to a new address.
+///
+/// The answer is the same whether or not another account holds the address. A
+/// free address gets an email-change link; a taken one gets a notice instead,
+/// and no link.
+///
+/// # Errors
+/// Returns 422 when the address is not valid, and 500 when the database fails.
+#[utoipa::path(
+    post,
+    path = "/api/me/email",
+    request_body = EmailChangeRequest,
+    responses(
+        (status = 202, description = "The request was taken; a mail follows", body = Accepted),
+        (status = 422, description = "The address was refused", body = ErrorBody),
+        (status = 500, description = "The request failed", body = ErrorBody)
+    ),
+    security(("session" = []))
+)]
+pub async fn request_email_change(
+    State(state): State<Arc<AppState>>,
+    Extension(session): Extension<SessionUser>,
+    Json(request): Json<EmailChangeRequest>,
+) -> Response {
+    let email = request.email.trim();
+    if !valid_email(email) {
+        return error::fail(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_email",
+            "the email address is not valid",
+        );
+    }
+    match store_email_change_request(&state, session.user_id, email).await {
+        Ok(()) => accepted(),
+        Err(err) => internal(&err, "requesting an email change"),
+    }
+}
+
+/// Confirms an email change with the token from the link mailed to the new
+/// address.
+///
+/// The link must belong to the signed-in User. A successful change mails a
+/// notice to the old address.
+///
+/// # Errors
+/// Returns 422 for a token that is unknown, used, expired or another User's, or
+/// for an address taken meanwhile, and 500 when the database fails.
+#[utoipa::path(
+    post,
+    path = "/api/me/email/confirm",
+    request_body = ConfirmEmailChangeRequest,
+    responses(
+        (status = 200, description = "The address changed", body = EmailChanged),
+        (status = 422, description = "The token or the address was refused", body = ErrorBody),
+        (status = 500, description = "The request failed", body = ErrorBody)
+    ),
+    security(("session" = []))
+)]
+pub async fn confirm_email_change(
+    State(state): State<Arc<AppState>>,
+    Extension(session): Extension<SessionUser>,
+    Json(request): Json<ConfirmEmailChangeRequest>,
+) -> Response {
+    let token = request.token.trim();
+    if token.is_empty() {
+        return invalid_token();
+    }
+    match apply_email_change(&state, session.user_id, token).await {
+        Ok(Some(email)) => (
+            StatusCode::OK,
+            Json(EmailChanged {
+                status: "changed".to_string(),
+                email,
+            }),
+        )
+            .into_response(),
+        Ok(None) => invalid_token(),
+        Err(err) if is_email_taken(&err) => error::fail(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "email_taken",
+            "the email address is no longer available",
+        ),
+        Err(err) => internal(&err, "confirming an email change"),
     }
 }
 
@@ -376,6 +490,162 @@ async fn store_resend(state: &AppState, email: &str) -> Result<(), sqlx::Error> 
     }
 
     tx.commit().await
+}
+
+// A taken address only gets the notice, and any earlier pending change stays
+// as it was. A free address replaces the earlier link, so the newest mail is
+// the one that works.
+async fn store_email_change_request(
+    state: &AppState,
+    user_id: i64,
+    email: &str,
+) -> Result<(), sqlx::Error> {
+    let public_url = state.settings.public_url.trim_end_matches('/');
+    let mut tx = state.pool.begin().await?;
+
+    let taken: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+           SELECT 1 FROM site_user
+            WHERE lower(email COLLATE \"C\") = lower($1::text COLLATE \"C\")
+         )",
+    )
+    .bind(email)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    if taken {
+        enqueue_mail(
+            &mut tx,
+            email,
+            "notice",
+            "Someone tried to move a runway-site account to your address",
+            "Someone tried to change a runway-site account's email address to this one.\n\n\
+             This address already belongs to an account, so nothing was changed. If it was \
+             not you, no action is needed.\n"
+                .to_string(),
+        )
+        .await?;
+    } else {
+        match issue_email_change(&mut tx, user_id, email, public_url).await {
+            Ok(()) => {}
+            Err(err) if link_replaced(&err) => {
+                // An overlapping request already issued the link that wins.
+                tx.rollback().await?;
+                return Ok(());
+            }
+            Err(err) => return Err(err),
+        }
+    }
+
+    tx.commit().await
+}
+
+async fn issue_email_change(
+    tx: &mut Transaction<'_, Postgres>,
+    user_id: i64,
+    email: &str,
+    public_url: &str,
+) -> Result<(), sqlx::Error> {
+    let token = new_token();
+    sqlx::query("DELETE FROM email_change_link WHERE user_id = $1")
+        .bind(user_id)
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query(
+        "INSERT INTO email_change_link (token_hash, user_id, new_email, expires_at)
+         VALUES ($1, $2, $3, now() + interval '24 hours')",
+    )
+    .bind(token_hash(&token))
+    .bind(user_id)
+    .bind(email)
+    .execute(&mut **tx)
+    .await?;
+    enqueue_mail(
+        tx,
+        email,
+        "email_change",
+        "Confirm your new runway-site email address",
+        format!(
+            "Follow this link to change your runway-site account's email address to this one:\n\n\
+             {public_url}/confirm-email#token={token}\n\n\
+             The link works for 24 hours. If you did not ask for this, ignore this mail.\n"
+        ),
+    )
+    .await
+}
+
+// The link must be this User's, unused and unexpired before the function marks
+// it, and the function checks the last two again in its own statement. The old
+// address is read in the same transaction, so its notice goes with the change.
+async fn apply_email_change(
+    state: &AppState,
+    user_id: i64,
+    token: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    let mut tx = state.pool.begin().await?;
+
+    let old_email: Option<String> = sqlx::query_scalar("SELECT email FROM site_user WHERE id = $1")
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let Some(old_email) = old_email else {
+        tx.rollback().await?;
+        return Ok(None);
+    };
+
+    let new_email: Option<String> = sqlx::query_scalar(
+        "SELECT l.new_email::text
+           FROM email_change_link l
+          WHERE l.token_hash = $1
+            AND l.user_id = $2
+            AND NOT l.used
+            AND l.expires_at > now()",
+    )
+    .bind(token_hash(token))
+    .bind(user_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(new_email) = new_email else {
+        tx.rollback().await?;
+        return Ok(None);
+    };
+
+    let changed: bool = sqlx::query_scalar("SELECT follow_email_change_link($1)")
+        .bind(token_hash(token))
+        .fetch_one(&mut *tx)
+        .await?;
+    if !changed {
+        tx.rollback().await?;
+        return Ok(None);
+    }
+
+    enqueue_mail(
+        &mut tx,
+        &old_email,
+        "notice",
+        "Your runway-site email address changed",
+        format!(
+            "Your runway-site account's email address was changed to {new_email}.\n\n\
+             Sign in with the new address from now on. If you did not ask for this change, \
+             contact the site's operator.\n"
+        ),
+    )
+    .await?;
+
+    tx.commit().await?;
+    Ok(Some(new_email))
+}
+
+fn is_email_taken(err: &sqlx::Error) -> bool {
+    err.as_database_error()
+        .and_then(sqlx::error::DatabaseError::constraint)
+        == Some("site_user_email_key")
+}
+
+fn link_replaced(err: &sqlx::Error) -> bool {
+    err.as_database_error()
+        .and_then(sqlx::error::DatabaseError::constraint)
+        == Some("email_change_link_user_id_key")
 }
 
 // The newest link replaces the older, so an old mail stops working at once.
