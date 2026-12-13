@@ -229,7 +229,7 @@ pub struct ImagePageQuery {
 
 /// The site's cursor for a page of Images: the mark's time in microseconds
 /// since the epoch and the Image id that breaks a tie in time.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ImageCursor {
     pub(crate) t: i64,

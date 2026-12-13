@@ -20,8 +20,8 @@ use utoipa::ToSchema;
 
 use crate::accounts::valid_board_name;
 use crate::catalogue::{
-    ImageItem, ImageList, ImagePageQuery, decode_image_cursor, images_of, marked_page, page_limit,
-    positive_image_id,
+    ImageCursor, ImageItem, ImageList, ImagePageQuery, decode_image_cursor, images_of, marked_page,
+    page_limit, positive_image_id,
 };
 use crate::error::{self, ErrorBody};
 use crate::sessions::SessionUser;
@@ -50,8 +50,8 @@ const BOARDS: &str = "SELECT b.id, b.name,
                    (extract(epoch FROM b.created_at) * 1000000)::bigint) DESC,
           b.id DESC";
 
-/// The Save before one board's candidate: the next one to try for a cover.
-const NEXT_SAVE: &str = "SELECT image_id, (extract(epoch FROM saved_at) * 1000000)::bigint
+/// The Save below a Board's candidate: the next one to try for a cover.
+const SAVES_BEFORE: &str = "SELECT image_id, (extract(epoch FROM saved_at) * 1000000)::bigint
    FROM save
   WHERE board_id = $1
     AND (saved_at, image_id) <
@@ -119,8 +119,8 @@ struct BoardRow {
     id: i64,
     name: String,
     save_count: i64,
-    /// The next Save to try as the cover: its time and Image id.
-    next: Option<(i64, i64)>,
+    /// The next Save to try as the cover.
+    next: Option<ImageCursor>,
     cover: Option<ImageItem>,
 }
 
@@ -162,7 +162,9 @@ pub async fn list_boards(
                     id,
                     name,
                     save_count,
-                    next: newest_saved_at.zip(newest_image_id),
+                    next: newest_saved_at
+                        .zip(newest_image_id)
+                        .map(|(t, i)| ImageCursor { t, i }),
                     cover: None,
                 },
             )
@@ -194,13 +196,13 @@ async fn add_covers(
     user_id: i64,
     boards: &mut [BoardRow],
 ) -> Result<(), Response> {
-    let mut pending: HashMap<i64, (i64, i64)> = boards
+    let mut pending: HashMap<i64, ImageCursor> = boards
         .iter()
         .filter_map(|board| board.next.map(|next| (board.id, next)))
         .collect();
     let mut covers: HashMap<i64, ImageItem> = HashMap::new();
     while !pending.is_empty() {
-        let ids: Vec<i64> = pending.values().map(|(_, image_id)| *image_id).collect();
+        let ids: Vec<i64> = pending.values().map(|cursor| cursor.i).collect();
         let mut found: HashMap<i64, ImageItem> = HashMap::new();
         for chunk in ids.chunks(100) {
             for item in images_of(state, user_id, chunk).await? {
@@ -208,11 +210,11 @@ async fn add_covers(
             }
         }
         let mut next = HashMap::new();
-        for (board_id, (saved_at, image_id)) in pending {
-            if let Some(item) = found.get(&image_id) {
+        for (board_id, cursor) in pending {
+            if let Some(item) = found.get(&cursor.i) {
                 covers.insert(board_id, item.clone());
-            } else if let Some(after) = next_save(state, board_id, saved_at, image_id).await? {
-                next.insert(board_id, after);
+            } else if let Some(before) = next_save(state, board_id, cursor).await? {
+                next.insert(board_id, before);
             }
         }
         pending = next;
@@ -223,22 +225,20 @@ async fn add_covers(
     Ok(())
 }
 
-/// The Save before `(saved_at, image_id)` on a Board, or none when that was its
-/// last one.
+/// The Save before `cursor` on a Board, or none when that was its last one.
 async fn next_save(
     state: &AppState,
     board_id: i64,
-    saved_at: i64,
-    image_id: i64,
-) -> Result<Option<(i64, i64)>, Response> {
-    let row: Result<Option<(i64, i64)>, sqlx::Error> = sqlx::query_as(NEXT_SAVE)
+    cursor: ImageCursor,
+) -> Result<Option<ImageCursor>, Response> {
+    let row: Result<Option<(i64, i64)>, sqlx::Error> = sqlx::query_as(SAVES_BEFORE)
         .bind(board_id)
-        .bind(saved_at)
-        .bind(image_id)
+        .bind(cursor.t)
+        .bind(cursor.i)
         .fetch_optional(&state.pool)
         .await;
     match row {
-        Ok(row) => Ok(row.map(|(image_id, saved_at)| (saved_at, image_id))),
+        Ok(row) => Ok(row.map(|(i, t)| ImageCursor { t, i })),
         Err(err) => {
             tracing::error!(error = %err, "reading the next Save for a cover");
             Err(error::internal())
