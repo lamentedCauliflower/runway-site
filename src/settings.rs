@@ -1,7 +1,7 @@
 //! The settings `runway-site` reads. A setting it cannot parse exits non-zero
 //! and names it.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
@@ -80,6 +80,29 @@ pub struct Settings {
     /// `RUNWAY_SITE_CATALOGUE_TIMEOUT_MS`, how long one Catalogue API call may
     /// take.
     pub catalogue_timeout_ms: u64,
+    /// `RUNWAY_SITE_TRUSTED_PROXIES`, the comma-separated addresses whose
+    /// `X-Forwarded-For` names the client. Loopback by default.
+    pub trusted_proxies: Vec<IpAddr>,
+    /// `RUNWAY_SITE_RATE_LIMIT_IP_REQUESTS`, how many requests one client IP
+    /// may make to each account endpoint in the window.
+    pub rate_limit_ip_requests: u32,
+    /// `RUNWAY_SITE_RATE_LIMIT_IP_SECONDS`, the window those requests count
+    /// in.
+    pub rate_limit_ip_seconds: u64,
+    /// `RUNWAY_SITE_RATE_LIMIT_ADDRESS_REQUESTS`, how many requests one email
+    /// address may make to each account endpoint in the window.
+    pub rate_limit_address_requests: u32,
+    /// `RUNWAY_SITE_RATE_LIMIT_ADDRESS_SECONDS`, the window those requests
+    /// count in.
+    pub rate_limit_address_seconds: u64,
+    /// `RUNWAY_SITE_SIGN_IN_FREE_FAILURES`, how many failed sign-ins on one
+    /// account wait for nothing.
+    pub sign_in_free_failures: u32,
+    /// `RUNWAY_SITE_SIGN_IN_DELAY_MS`, the first wait after the free failures;
+    /// it doubles with every further failure.
+    pub sign_in_delay_ms: u64,
+    /// `RUNWAY_SITE_SIGN_IN_MAX_DELAY_SECONDS`, the cap the doubling reaches.
+    pub sign_in_max_delay_seconds: u64,
 }
 
 impl Settings {
@@ -119,6 +142,20 @@ impl Settings {
             catalogue_url: url("RUNWAY_SITE_CATALOGUE_URL", "http://127.0.0.1:8081")?,
             catalogue_key_file: optional("RUNWAY_SITE_CATALOGUE_KEY_FILE").map(PathBuf::from),
             catalogue_timeout_ms: number("RUNWAY_SITE_CATALOGUE_TIMEOUT_MS", 5_000)?,
+            trusted_proxies: trusted_proxies()?,
+            rate_limit_ip_requests: count("RUNWAY_SITE_RATE_LIMIT_IP_REQUESTS", 20)?,
+            rate_limit_ip_seconds: positive_u64("RUNWAY_SITE_RATE_LIMIT_IP_SECONDS", 60)?,
+            rate_limit_address_requests: count("RUNWAY_SITE_RATE_LIMIT_ADDRESS_REQUESTS", 5)?,
+            rate_limit_address_seconds: positive_u64(
+                "RUNWAY_SITE_RATE_LIMIT_ADDRESS_SECONDS",
+                15 * 60,
+            )?,
+            sign_in_free_failures: count("RUNWAY_SITE_SIGN_IN_FREE_FAILURES", 5)?,
+            sign_in_delay_ms: positive_u64("RUNWAY_SITE_SIGN_IN_DELAY_MS", 1_000)?,
+            sign_in_max_delay_seconds: positive_u64(
+                "RUNWAY_SITE_SIGN_IN_MAX_DELAY_SECONDS",
+                15 * 60,
+            )?,
         })
     }
 }
@@ -158,6 +195,20 @@ impl std::fmt::Debug for Settings {
             .field("catalogue_url", &self.catalogue_url)
             .field("catalogue_key_file", &self.catalogue_key_file)
             .field("catalogue_timeout_ms", &self.catalogue_timeout_ms)
+            .field("trusted_proxies", &self.trusted_proxies)
+            .field("rate_limit_ip_requests", &self.rate_limit_ip_requests)
+            .field("rate_limit_ip_seconds", &self.rate_limit_ip_seconds)
+            .field(
+                "rate_limit_address_requests",
+                &self.rate_limit_address_requests,
+            )
+            .field(
+                "rate_limit_address_seconds",
+                &self.rate_limit_address_seconds,
+            )
+            .field("sign_in_free_failures", &self.sign_in_free_failures)
+            .field("sign_in_delay_ms", &self.sign_in_delay_ms)
+            .field("sign_in_max_delay_seconds", &self.sign_in_max_delay_seconds)
             .finish()
     }
 }
@@ -190,6 +241,39 @@ fn positive(name: &str, default: i64) -> Result<i64> {
         bail!("{name} must be at least 1 second");
     }
     Ok(value)
+}
+
+fn count(name: &str, default: u32) -> Result<u32> {
+    let value = number(name, default)?;
+    if value == 0 {
+        bail!("{name} must be at least 1");
+    }
+    Ok(value)
+}
+
+fn positive_u64(name: &str, default: u64) -> Result<u64> {
+    let value = number(name, default)?;
+    if value == 0 {
+        bail!("{name} must be at least 1");
+    }
+    Ok(value)
+}
+
+// The header names one address per proxy hop, so only an address the operator
+// names is believed.
+fn trusted_proxies() -> Result<Vec<IpAddr>> {
+    const NAME: &str = "RUNWAY_SITE_TRUSTED_PROXIES";
+    let value = std::env::var(NAME).unwrap_or_else(|_| "127.0.0.1,::1".to_string());
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|address| !address.is_empty())
+        .map(|address| {
+            address
+                .parse()
+                .with_context(|| format!("{NAME} is not an IP address: {address}"))
+        })
+        .collect()
 }
 
 fn required(name: &str) -> Result<String> {

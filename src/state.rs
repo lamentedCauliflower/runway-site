@@ -15,6 +15,7 @@ use crate::housekeeping;
 use crate::mail::Mailer;
 use crate::passwords::Blocklist;
 use crate::settings::Settings;
+use crate::throttle::Limits;
 
 /// The backend's state, cloned by a handle into every request.
 pub struct AppState {
@@ -30,6 +31,8 @@ pub struct AppState {
     pub argon2: Argon2<'static>,
     /// The Catalogue API's client.
     pub catalogue: CatalogueClient,
+    /// The in-memory limits on the account paths.
+    pub limits: Limits,
     /// A hash of a value no password will match, verified for an unknown
     /// address so that its timing matches a known one.
     pub dummy_password_hash: String,
@@ -65,6 +68,7 @@ impl AppState {
         let housekeeping = housekeeping::spawn(pool.clone(), Arc::clone(&settings));
         let catalogue =
             CatalogueClient::new(&settings).context("preparing the Catalogue API client")?;
+        let limits = Limits::new(&settings);
         let hashing = Arc::new(Semaphore::new(settings.argon2_concurrency.max(1)));
         let started = std::time::Instant::now();
         let blocklist = Blocklist::load();
@@ -81,6 +85,7 @@ impl AppState {
             blocklist,
             argon2,
             catalogue,
+            limits,
             dummy_password_hash,
             mailer,
             housekeeping,
