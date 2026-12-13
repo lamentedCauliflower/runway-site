@@ -21,16 +21,8 @@ use unicode_normalization::UnicodeNormalization;
 use utoipa::ToSchema;
 
 use crate::error::{self, ErrorBody};
+use crate::passwords::{self, PASSWORD_GUIDANCE, PASSWORD_MAX, PASSWORD_MIN, Refusal, SITE_NAME};
 use crate::state::AppState;
-
-/// The shortest password, counted in Unicode code points after NFC.
-pub const PASSWORD_MIN: usize = 15;
-
-/// The longest password, so the hash's cost stays bounded.
-pub const PASSWORD_MAX: usize = 1024;
-
-/// What NIST SP 800-63B-4 asks the site to tell a User choosing a password.
-pub const PASSWORD_GUIDANCE: &str = "Choose a long password you do not use anywhere else, at least 15 characters; a password manager can make and remember one for you.";
 
 /// A visitor signs up with an address, a Display name and a password.
 #[derive(Debug, Deserialize, ToSchema)]
@@ -106,8 +98,14 @@ pub async fn sign_up(
         );
     };
     let Some(password) = valid_password(&request.password) else {
-        return password_refusal(&request.password);
+        return too_long(&request.password);
     };
+    if let Some(refusal) = passwords::refusal(&state.blocklist, &password, email) {
+        return too_common(refusal);
+    }
+    if password.chars().count() < PASSWORD_MIN {
+        return too_short(&request.password);
+    }
 
     let hash = match hash_password(&state, password).await {
         Ok(hash) => hash,
@@ -212,33 +210,47 @@ fn internal(err: &sqlx::Error, doing: &str) -> Response {
 }
 
 // A refusal names the reason and carries the guidance NIST asks to show.
-fn password_refusal(raw: &str) -> Response {
+fn too_short(raw: &str) -> Response {
     let length = raw.nfc().count();
-    if length < PASSWORD_MIN {
-        error::refuse(
-            "password_too_short",
-            &format!(
-                "the password must be at least {PASSWORD_MIN} characters, counted after normalisation; it has {length}"
-            ),
-            PASSWORD_GUIDANCE,
-        )
-    } else {
-        error::refuse(
-            "password_too_long",
-            &format!("the password must be at most {PASSWORD_MAX} characters; it has {length}"),
-            PASSWORD_GUIDANCE,
-        )
-    }
+    error::refuse(
+        "password_too_short",
+        &format!(
+            "the password must be at least {PASSWORD_MIN} characters, counted after normalisation; it has {length}"
+        ),
+        PASSWORD_GUIDANCE,
+    )
+}
+
+fn too_long(raw: &str) -> Response {
+    let length = raw.nfc().count();
+    error::refuse(
+        "password_too_long",
+        &format!("the password must be at most {PASSWORD_MAX} characters; it has {length}"),
+        PASSWORD_GUIDANCE,
+    )
+}
+
+fn too_common(refusal: Refusal) -> Response {
+    let message = match refusal {
+        Refusal::Listed => {
+            "the password is too common or has appeared in a data breach; choose a different one"
+                .to_string()
+        }
+        Refusal::SiteName => {
+            format!("the password must not be the site's name, {SITE_NAME}")
+        }
+        Refusal::Email => {
+            "the password must not be your email address or its local part".to_string()
+        }
+    };
+    error::refuse("password_too_common", &message, PASSWORD_GUIDANCE)
 }
 
 // The password as it is hashed: NFC, with the length counted after it, so a
 // typed and a decomposed form of one password are one password.
 fn valid_password(raw: &str) -> Option<String> {
     let password: String = raw.nfc().collect();
-    let length = password.chars().count();
-    (PASSWORD_MIN..=PASSWORD_MAX)
-        .contains(&length)
-        .then_some(password)
+    (password.chars().count() <= PASSWORD_MAX).then_some(password)
 }
 
 fn valid_display_name(raw: &str) -> Option<String> {

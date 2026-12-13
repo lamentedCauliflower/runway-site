@@ -4,10 +4,9 @@ use utoipa::OpenApi;
 use utoipa::openapi::OpenApi as Document;
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
 
-use crate::accounts::{
-    Accepted, PASSWORD_GUIDANCE, ResendRequest, SignUpRequest, Verified, VerifyEmailRequest,
-};
+use crate::accounts::{Accepted, ResendRequest, SignUpRequest, Verified, VerifyEmailRequest};
 use crate::error::{ErrorBody, ErrorDetail};
+use crate::passwords::PASSWORD_GUIDANCE;
 use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
 
 #[derive(OpenApi)]
