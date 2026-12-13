@@ -5,10 +5,11 @@ use utoipa::openapi::OpenApi as Document;
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
 
 use crate::accounts::{
-    Accepted, ConfirmEmailChangeRequest, EmailChangeRequest, EmailChanged, PASSWORD_GUIDANCE,
-    ResendRequest, SignUpRequest, Verified, VerifyEmailRequest,
+    Accepted, ConfirmEmailChangeRequest, EmailChangeRequest, EmailChanged, ResendRequest,
+    SignUpRequest, Verified, VerifyEmailRequest,
 };
 use crate::error::{ErrorBody, ErrorDetail};
+use crate::passwords::PASSWORD_GUIDANCE;
 use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
 
 #[derive(OpenApi)]
