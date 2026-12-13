@@ -23,6 +23,8 @@ pub fn router(state: Arc<AppState>) -> Router {
     let signed_in = Router::new()
         .route("/sign-out", post(sessions::sign_out))
         .route("/me", get(sessions::me))
+        .route("/me/email", post(accounts::request_email_change))
+        .route("/me/email/confirm", post(accounts::confirm_email_change))
         .route_layer(middleware::from_fn_with_state(
             Arc::clone(&state),
             sessions::require_session,
