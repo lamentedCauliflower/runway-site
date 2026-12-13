@@ -9,6 +9,7 @@ use crate::accounts::{
     EmailChanged, PasswordReset, PasswordResetRequest, ResendRequest, SignUpRequest, Verified,
     VerifyEmailRequest,
 };
+use crate::boards::{BoardItem, BoardRequest};
 use crate::catalogue::{
     CityItem, CityList, CollectionItem, DesignerItem, ImageCollectionItem, ImageItem, ImageList,
     ImageRendition, ImageRenditions, SeasonItem,
@@ -43,7 +44,13 @@ use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
         crate::catalogue::likes,
         crate::catalogue::cities,
         crate::accounts::request_email_change,
-        crate::accounts::confirm_email_change
+        crate::accounts::confirm_email_change,
+        crate::boards::create_board,
+        crate::boards::rename_board,
+        crate::boards::delete_board,
+        crate::boards::board_saves,
+        crate::boards::save_image,
+        crate::boards::unsave_image
     ),
     components(schemas(
         ErrorBody,
@@ -71,6 +78,8 @@ use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
         ImageRenditions,
         CityItem,
         CityList,
+        BoardItem,
+        BoardRequest,
         EmailChangeRequest,
         ConfirmEmailChangeRequest,
         EmailChanged

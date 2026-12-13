@@ -29,16 +29,16 @@ use crate::state::AppState;
 /// The Feed's default order, and the kind it shows unless asked otherwise.
 const DEFAULT_KIND: &str = "runway";
 
-/// The most Likes one page may ask for, so one batch call covers it.
-const LIKES_MAX_LIMIT: i64 = 100;
+/// The most Images one page may ask for, so one batch call covers it.
+const PAGE_MAX_LIMIT: i64 = 100;
 
-/// The Likes one page holds unless asked for another size.
-const LIKES_DEFAULT_LIMIT: i64 = 50;
+/// The Images one page holds unless asked for another size.
+const PAGE_DEFAULT_LIMIT: i64 = 50;
 
-/// The widest Like time a cursor may name, in microseconds since the epoch,
+/// The widest mark time a cursor may name, in microseconds since the epoch,
 /// so a crafted cursor cannot overflow the database's timestamp range.
-const LIKE_CURSOR_MIN: i64 = -200_000_000_000_000_000;
-const LIKE_CURSOR_MAX: i64 = 200_000_000_000_000_000;
+const IMAGE_CURSOR_MIN: i64 = -200_000_000_000_000_000;
+const IMAGE_CURSOR_MAX: i64 = 200_000_000_000_000_000;
 
 /// What the Catalogue API holds of one Image, plus the signed-in User's marks.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -158,23 +158,40 @@ pub struct CityList {
     pub next_cursor: Option<String>,
 }
 
-/// The Likes list's query: the page size and the site's cursor.
+/// A page of Images, as the Likes list and a Board's Saves take it: the page
+/// size and the site's cursor.
 #[derive(Debug, Deserialize)]
-pub struct LikesQuery {
-    /// The most Likes to return, 1 to 100; 50 when absent.
+pub struct ImagePageQuery {
+    /// The most Images to return, 1 to 100; 50 when absent.
     pub limit: Option<String>,
     /// The site's opaque cursor of the previous page's `next_cursor`.
     pub cursor: Option<String>,
 }
 
-/// The site's Likes cursor: the Like's time in microseconds since the epoch
-/// and the Image id that breaks a tie in time.
+/// The site's cursor for a page of Images: the mark's time in microseconds
+/// since the epoch and the Image id that breaks a tie in time.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct LikeCursor {
-    t: i64,
-    i: i64,
+pub(crate) struct ImageCursor {
+    pub(crate) t: i64,
+    pub(crate) i: i64,
 }
+
+/// The first page of a User's Likes, newest first.
+const LIKES_FIRST: &str = "SELECT image_id, (extract(epoch FROM liked_at) * 1000000)::bigint
+   FROM image_like
+  WHERE user_id = $1
+  ORDER BY liked_at DESC, image_id DESC
+  LIMIT $2";
+
+/// The next page of a User's Likes, below the cursor.
+const LIKES_NEXT: &str = "SELECT image_id, (extract(epoch FROM liked_at) * 1000000)::bigint
+   FROM image_like
+  WHERE user_id = $1
+    AND (liked_at, image_id) <
+        (timestamptz 'epoch' + $2::bigint * interval '1 microsecond', $3::bigint)
+  ORDER BY liked_at DESC, image_id DESC
+  LIMIT $4";
 
 /// The Feed's query: the order, the cursor and the Catalogue API's filters.
 #[derive(Debug, Deserialize)]
@@ -605,65 +622,81 @@ pub async fn unlike_image(
 pub async fn likes(
     State(state): State<Arc<AppState>>,
     Extension(session): Extension<SessionUser>,
-    Query(query): Query<LikesQuery>,
+    Query(query): Query<ImagePageQuery>,
 ) -> Response {
-    let limit = match likes_limit(query.limit.as_deref()) {
+    let limit = match page_limit(query.limit.as_deref()) {
         Ok(limit) => limit,
         Err(response) => return response,
     };
     let cursor = match query.cursor.as_deref() {
-        Some(value) => match decode_like_cursor(value) {
+        Some(value) => match decode_image_cursor(value) {
             Ok(cursor) => Some(cursor),
             Err(response) => return response,
         },
         None => None,
     };
+    match marked_page(
+        &state,
+        session.user_id,
+        session.user_id,
+        limit,
+        cursor,
+        LIKES_FIRST,
+        LIKES_NEXT,
+    )
+    .await
+    {
+        Ok(page) => Json(page).into_response(),
+        Err(response) => response,
+    }
+}
+
+/// One page of a User's marks newest first, from `first` or `next`: each binds
+/// the owner id as `$1`, `next` binds the cursor as `$2` and `$3`, and both
+/// bind the fetch size last. The Images come from one batch call with the
+/// User's marks, and an id the Catalogue API reports as `missing` is left out
+/// while its row keeps the cursor going.
+pub(crate) async fn marked_page(
+    state: &AppState,
+    user_id: i64,
+    owner_id: i64,
+    limit: i64,
+    cursor: Option<ImageCursor>,
+    first: &'static str,
+    next: &'static str,
+) -> Result<ImageList, Response> {
     let fetch = limit + 1;
     let rows: Result<Vec<(i64, i64)>, sqlx::Error> = match &cursor {
         Some(cursor) => {
-            sqlx::query_as(
-                "SELECT image_id, (extract(epoch FROM liked_at) * 1000000)::bigint
-                   FROM image_like
-                  WHERE user_id = $1
-                    AND (liked_at, image_id) <
-                        (timestamptz 'epoch' + $2::bigint * interval '1 microsecond', $3::bigint)
-                  ORDER BY liked_at DESC, image_id DESC
-                  LIMIT $4",
-            )
-            .bind(session.user_id)
-            .bind(cursor.t)
-            .bind(cursor.i)
-            .bind(fetch)
-            .fetch_all(&state.pool)
-            .await
+            sqlx::query_as(next)
+                .bind(owner_id)
+                .bind(cursor.t)
+                .bind(cursor.i)
+                .bind(fetch)
+                .fetch_all(&state.pool)
+                .await
         }
         None => {
-            sqlx::query_as(
-                "SELECT image_id, (extract(epoch FROM liked_at) * 1000000)::bigint
-                   FROM image_like
-                  WHERE user_id = $1
-                  ORDER BY liked_at DESC, image_id DESC
-                  LIMIT $2",
-            )
-            .bind(session.user_id)
-            .bind(fetch)
-            .fetch_all(&state.pool)
-            .await
+            sqlx::query_as(first)
+                .bind(owner_id)
+                .bind(fetch)
+                .fetch_all(&state.pool)
+                .await
         }
     };
     let mut rows = match rows {
         Ok(rows) => rows,
         Err(err) => {
-            tracing::error!(error = %err, "reading the User's Likes");
-            return error::internal();
+            tracing::error!(error = %err, "reading a page of marks");
+            return Err(error::internal());
         }
     };
     let page_size = usize::try_from(limit).expect("a page limit fits a usize");
     let next_cursor = if rows.len() > page_size {
         rows.truncate(page_size);
-        rows.last().map(|(image_id, liked_at)| {
-            encode_like_cursor(&LikeCursor {
-                t: *liked_at,
+        rows.last().map(|(image_id, marked_at)| {
+            encode_image_cursor(&ImageCursor {
+                t: *marked_at,
                 i: *image_id,
             })
         })
@@ -671,29 +704,39 @@ pub async fn likes(
         None
     };
     let ids: Vec<i64> = rows.iter().map(|(image_id, _)| *image_id).collect();
-    let mut items = if ids.is_empty() {
-        Vec::new()
-    } else {
-        let ids = ids
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
-            .join(",");
-        let batch: ImageBatch = match state
-            .catalogue
-            .get("/v1/images/batch", &[("ids", ids)])
-            .await
-        {
-            Ok(batch) => batch,
-            Err(err) => return failed(err),
-        };
-        batch.items
-    };
-    if let Err(err) = mark(&state, session.user_id, &mut items).await {
-        tracing::error!(error = %err, "marking the Likes' Images");
-        return error::internal();
+    let items = images_of(state, user_id, &ids).await?;
+    Ok(ImageList { items, next_cursor })
+}
+
+/// The Images of these ids from one `/v1/images/batch` call, with the signed-in
+/// User's marks; no ids is no call.
+pub(crate) async fn images_of(
+    state: &AppState,
+    user_id: i64,
+    ids: &[i64],
+) -> Result<Vec<ImageItem>, Response> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
     }
-    Json(ImageList { items, next_cursor }).into_response()
+    let ids = ids
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let batch: ImageBatch = match state
+        .catalogue
+        .get("/v1/images/batch", &[("ids", ids)])
+        .await
+    {
+        Ok(batch) => batch,
+        Err(err) => return Err(failed(err)),
+    };
+    let mut items = batch.items;
+    if let Err(err) = mark(state, user_id, &mut items).await {
+        tracing::error!(error = %err, "marking a page of Images");
+        return Err(error::internal());
+    }
+    Ok(items)
 }
 
 /// The items one `/v1/images/batch` call served; the `missing` ids need no
@@ -703,7 +746,7 @@ struct ImageBatch {
     items: Vec<ImageItem>,
 }
 
-fn positive_image_id(id: i64) -> Result<(), Response> {
+pub(crate) fn positive_image_id(id: i64) -> Result<(), Response> {
     if id > 0 {
         Ok(())
     } else {
@@ -715,15 +758,15 @@ fn positive_image_id(id: i64) -> Result<(), Response> {
     }
 }
 
-fn likes_limit(value: Option<&str>) -> Result<i64, Response> {
+pub(crate) fn page_limit(value: Option<&str>) -> Result<i64, Response> {
     match value {
-        None | Some("") => Ok(LIKES_DEFAULT_LIMIT),
+        None | Some("") => Ok(PAGE_DEFAULT_LIMIT),
         Some(value) => match value.parse::<i64>() {
-            Ok(limit) if (1..=LIKES_MAX_LIMIT).contains(&limit) => Ok(limit),
+            Ok(limit) if (1..=PAGE_MAX_LIMIT).contains(&limit) => Ok(limit),
             _ => Err(error::fail(
                 StatusCode::BAD_REQUEST,
                 "invalid_limit",
-                &format!("limit must be 1 to {LIKES_MAX_LIMIT}: {value:?}"),
+                &format!("limit must be 1 to {PAGE_MAX_LIMIT}: {value:?}"),
             )),
         },
     }
@@ -796,16 +839,16 @@ fn encode_cursor(cursor: &Cursor) -> String {
     hex::encode(serde_json::to_vec(cursor).expect("a cursor serialises"))
 }
 
-fn encode_like_cursor(cursor: &LikeCursor) -> String {
+pub(crate) fn encode_image_cursor(cursor: &ImageCursor) -> String {
     hex::encode(serde_json::to_vec(cursor).expect("a cursor serialises"))
 }
 
-fn decode_like_cursor(value: &str) -> Result<LikeCursor, Response> {
-    let cursor: LikeCursor = hex::decode(value)
+pub(crate) fn decode_image_cursor(value: &str) -> Result<ImageCursor, Response> {
+    let cursor: ImageCursor = hex::decode(value)
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .ok_or_else(malformed_cursor)?;
-    if !(LIKE_CURSOR_MIN..=LIKE_CURSOR_MAX).contains(&cursor.t) || cursor.i <= 0 {
+    if !(IMAGE_CURSOR_MIN..=IMAGE_CURSOR_MAX).contains(&cursor.t) || cursor.i <= 0 {
         return Err(malformed_cursor());
     }
     Ok(cursor)

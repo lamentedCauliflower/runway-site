@@ -503,6 +503,12 @@ pub(crate) fn valid_display_name(raw: &str) -> Option<String> {
     ((1..=50).contains(&length) && !name.chars().any(char::is_control)).then_some(name)
 }
 
+pub(crate) fn valid_board_name(raw: &str) -> Option<String> {
+    let name: String = raw.trim().nfc().collect();
+    let length = name.chars().count();
+    ((1..=100).contains(&length) && !name.chars().any(char::is_control)).then_some(name)
+}
+
 // A resend or a reset request that overlaps another for the same User finds
 // the other's link already there, or a Verification that landed first; either
 // way the answer stays the same. The lookup takes no lock: a user-row lock here

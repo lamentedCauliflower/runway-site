@@ -5,11 +5,12 @@
 use std::sync::Arc;
 
 use axum::http::StatusCode;
-use axum::routing::{any, get, post, put};
+use axum::routing::{any, get, patch, post, put};
 use axum::{Json, Router, middleware};
 use utoipa::openapi::OpenApi;
 
 use crate::accounts;
+use crate::boards;
 use crate::catalogue;
 use crate::csrf;
 use crate::error;
@@ -37,6 +38,16 @@ pub fn router(state: Arc<AppState>) -> Router {
             put(catalogue::like_image).delete(catalogue::unlike_image),
         )
         .route("/likes", get(catalogue::likes))
+        .route("/boards", post(boards::create_board))
+        .route(
+            "/boards/{id}",
+            patch(boards::rename_board).delete(boards::delete_board),
+        )
+        .route("/boards/{id}/saves", get(boards::board_saves))
+        .route(
+            "/boards/{id}/saves/{image_id}",
+            put(boards::save_image).delete(boards::unsave_image),
+        )
         .route("/cities", get(catalogue::cities))
         .route("/me/email", post(accounts::request_email_change))
         .route("/me/email/confirm", post(accounts::confirm_email_change))
