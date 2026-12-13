@@ -10,13 +10,14 @@
 //! and following it. A new address that another account holds gets a notice
 //! instead, and the answer is the same either way.
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 
 use argon2::password_hash::rand_core::{OsRng, RngCore};
 use argon2::password_hash::{PasswordHasher, SaltString};
 use axum::Json;
-use axum::extract::{Extension, State};
-use axum::http::StatusCode;
+use axum::extract::{ConnectInfo, Extension, State};
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -28,6 +29,7 @@ use crate::error::{self, ErrorBody};
 use crate::passwords::{self, PASSWORD_GUIDANCE, PASSWORD_MAX, PASSWORD_MIN, Refusal, SITE_NAME};
 use crate::sessions::SessionUser;
 use crate::state::AppState;
+use crate::throttle::client_ip;
 
 /// A visitor signs up with an address, a Display name and a password.
 #[derive(Debug, Deserialize, ToSchema)]
@@ -126,14 +128,21 @@ pub struct EmailChanged {
     responses(
         (status = 202, description = "The request was taken; a mail follows", body = Accepted),
         (status = 422, description = "A field was refused", body = ErrorBody),
+        (status = 429, description = "Too many requests; Retry-After says when", body = ErrorBody),
         (status = 500, description = "The request failed", body = ErrorBody)
     )
 )]
 pub async fn sign_up(
     State(state): State<Arc<AppState>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Json(request): Json<SignUpRequest>,
 ) -> Response {
     let email = request.email.trim();
+    let ip = client_ip(peer, &headers, &state.settings.trusted_proxies);
+    if let Err(retry_after) = state.limits.sign_up(ip, email) {
+        return error::too_many(retry_after);
+    }
     if !valid_email(email) {
         return error::fail(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -216,14 +225,21 @@ pub async fn verify_email(
     request_body = ResendRequest,
     responses(
         (status = 202, description = "The request was taken; a mail follows only for an unverified account", body = Accepted),
+        (status = 429, description = "Too many requests; Retry-After says when", body = ErrorBody),
         (status = 500, description = "The request failed", body = ErrorBody)
     )
 )]
 pub async fn resend(
     State(state): State<Arc<AppState>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Json(request): Json<ResendRequest>,
 ) -> Response {
     let email = request.email.trim();
+    let ip = client_ip(peer, &headers, &state.settings.trusted_proxies);
+    if let Err(retry_after) = state.limits.resend(ip, email) {
+        return error::too_many(retry_after);
+    }
     match store_resend(&state, email).await {
         Ok(()) => accepted(),
         Err(err) => internal(&err, "resending a verification mail"),
@@ -327,14 +343,22 @@ pub async fn confirm_email_change(
     request_body = PasswordResetRequest,
     responses(
         (status = 202, description = "The request was taken; a mail follows only for an address with an account", body = Accepted),
+        (status = 429, description = "Too many requests; Retry-After says when", body = ErrorBody),
         (status = 500, description = "The request failed", body = ErrorBody)
     )
 )]
 pub async fn request_password_reset(
     State(state): State<Arc<AppState>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Json(request): Json<PasswordResetRequest>,
 ) -> Response {
-    match store_password_reset_request(&state, request.email.trim()).await {
+    let email = request.email.trim();
+    let ip = client_ip(peer, &headers, &state.settings.trusted_proxies);
+    if let Err(retry_after) = state.limits.reset(ip, email) {
+        return error::too_many(retry_after);
+    }
+    match store_password_reset_request(&state, email).await {
         Ok(()) => accepted(),
         Err(err) => internal(&err, "asking for a password reset"),
     }

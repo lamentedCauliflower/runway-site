@@ -1,10 +1,12 @@
 //! Signing in and out, the session cookie, and the signed-in User.
 
+use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
 use argon2::password_hash::{PasswordHash, PasswordVerifier};
 use axum::Json;
-use axum::extract::{Extension, Request, State};
+use axum::extract::{ConnectInfo, Extension, Request, State};
 use axum::http::header::{COOKIE, SET_COOKIE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::Next;
@@ -16,6 +18,7 @@ use utoipa::ToSchema;
 use crate::accounts::{new_token, token_hash};
 use crate::error::{self, ErrorBody};
 use crate::state::AppState;
+use crate::throttle::client_ip;
 
 /// The session cookie's name. The `__Host-` prefix makes a browser require
 /// `Secure`, `Path=/` and no `Domain`.
@@ -71,14 +74,21 @@ impl SessionUser {
         (status = 401, description = "The address or password is wrong", body = ErrorBody),
         (status = 403, description = "The User is not Verified or is Disabled", body = ErrorBody),
         (status = 415, description = "The body is not JSON", body = ErrorBody),
+        (status = 429, description = "Too many requests; Retry-After says when", body = ErrorBody),
         (status = 500, description = "The request failed", body = ErrorBody)
     )
 )]
 pub async fn sign_in(
     State(state): State<Arc<AppState>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Json(request): Json<SignInRequest>,
 ) -> Response {
     let email = request.email.trim();
+    let ip = client_ip(peer, &headers, &state.settings.trusted_proxies);
+    if let Err(retry_after) = state.limits.sign_in(ip, email) {
+        return error::too_many(retry_after);
+    }
     let password: String = request.password.nfc().collect();
     let found: Result<Option<UserRow>, sqlx::Error> = sqlx::query_as(
         "SELECT u.id, u.email, u.display_name, u.password_hash,
@@ -94,6 +104,16 @@ pub async fn sign_in(
         Ok(found) => found,
         Err(err) => return internal(&err, "reading the User"),
     };
+
+    // An unknown address has no account throttle; a known one answers 429
+    // before its password is read when its last failure is too recent.
+    if let Some(user) = &found {
+        match sign_in_wait(&state, user.0).await {
+            Ok(Some(retry_after)) => return error::too_many(retry_after),
+            Ok(None) => {}
+            Err(err) => return internal(&err, "reading the sign-in throttle"),
+        }
+    }
 
     // An unknown address verifies the password against a dummy hash with the
     // same cost, so the answer's timing does not say whether the User exists.
@@ -279,6 +299,46 @@ pub(crate) async fn verify_password(
     .await
     .map_err(|_| error::internal())?;
     verified.map_err(|_| error::internal())
+}
+
+// The wait grows with every failure past the free ones, so guessing an
+// account's password is costly in time rather than blocked: a reset still
+// works, and the cap keeps the account usable.
+async fn sign_in_wait(state: &AppState, user_id: i64) -> Result<Option<Duration>, sqlx::Error> {
+    let row: Option<(i32, f64)> = sqlx::query_as(
+        "SELECT failures,
+                EXTRACT(EPOCH FROM (now() - last_failed_at))::double precision
+           FROM sign_in_failure
+          WHERE user_id = $1",
+    )
+    .bind(user_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some((failures, elapsed_seconds)) = row else {
+        return Ok(None);
+    };
+    let free = i32::try_from(state.settings.sign_in_free_failures).unwrap_or(i32::MAX);
+    if failures < free {
+        return Ok(None);
+    }
+    let exponent = u32::try_from(failures - free).unwrap_or(u32::MAX);
+    let cap_ms = state
+        .settings
+        .sign_in_max_delay_seconds
+        .saturating_mul(1_000);
+    let delay_ms = state
+        .settings
+        .sign_in_delay_ms
+        .checked_shl(exponent)
+        .unwrap_or(u64::MAX)
+        .min(cap_ms);
+    let delay = Duration::from_millis(delay_ms);
+    let elapsed = Duration::try_from_secs_f64(elapsed_seconds).unwrap_or(Duration::ZERO);
+    if delay > elapsed {
+        Ok(delay.checked_sub(elapsed))
+    } else {
+        Ok(None)
+    }
 }
 
 async fn record_failure(state: &AppState, user_id: i64) -> Result<(), Response> {

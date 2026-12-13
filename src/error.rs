@@ -2,7 +2,8 @@
 //! `{"error": {"code": "…", "message": "…"}}`.
 
 use axum::Json;
-use axum::http::StatusCode;
+use axum::http::header::RETRY_AFTER;
+use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use utoipa::ToSchema;
 
@@ -49,6 +50,24 @@ pub fn refuse(code: &str, message: &str, guidance: &str) -> Response {
         Json(body(code, message, Some(guidance))),
     )
         .into_response()
+}
+
+/// A request over a limit, with how long to wait in `Retry-After`.
+pub fn too_many(retry_after: std::time::Duration) -> Response {
+    // The header counts whole seconds, rounded up, and a wait under one still
+    // says 1.
+    let seconds = retry_after.as_secs() + u64::from(retry_after.subsec_nanos() > 0);
+    let seconds = seconds.max(1);
+    let mut response = fail(
+        StatusCode::TOO_MANY_REQUESTS,
+        "too_many_requests",
+        "too many requests; try again later",
+    );
+    response.headers_mut().insert(
+        RETRY_AFTER,
+        HeaderValue::from_str(&seconds.to_string()).expect("a whole number is a header value"),
+    );
+    response
 }
 
 /// A failure the caller cannot fix.

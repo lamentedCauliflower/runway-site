@@ -212,18 +212,33 @@ impl Api {
             catalogue_url: "http://127.0.0.1:1".to_string(),
             catalogue_key_file: None,
             catalogue_timeout_ms: 500,
+            // Loopback is trusted so a test can pick the client IP with
+            // `X-Forwarded-For`; the limits are high so only a test that sets
+            // them low meets one.
+            trusted_proxies: vec![std::net::IpAddr::from([127, 0, 0, 1])],
+            rate_limit_ip_requests: 1_000,
+            rate_limit_ip_seconds: 60,
+            rate_limit_address_requests: 1_000,
+            rate_limit_address_seconds: 60,
+            sign_in_free_failures: 5,
+            sign_in_delay_ms: 1_000,
+            sign_in_max_delay_seconds: 900,
         };
         configure(&mut settings);
         let state = Arc::new(AppState::start(pool, settings).expect("the backend starts"));
         let (shutdown, stopped) = oneshot::channel();
         let serving = Arc::clone(&state);
         tokio::spawn(async move {
-            axum::serve(listener, runway_site::router(serving))
-                .with_graceful_shutdown(async move {
-                    let _ = stopped.await;
-                })
-                .await
-                .expect("serve the API");
+            axum::serve(
+                listener,
+                runway_site::router(serving)
+                    .into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .with_graceful_shutdown(async move {
+                let _ = stopped.await;
+            })
+            .await
+            .expect("serve the API");
         });
         Self {
             base_url,

@@ -24,6 +24,7 @@ mod sessions;
 mod settings;
 mod shutdown;
 mod state;
+mod throttle;
 mod users;
 
 pub use app::router;
@@ -75,10 +76,13 @@ pub async fn run(settings: Settings) -> Result<()> {
         "runway-site is serving"
     );
 
-    axum::serve(listener, router(state))
-        .with_graceful_shutdown(async move { shutdown.wait().await })
-        .await
-        .context("serving the API")?;
+    axum::serve(
+        listener,
+        router(state).into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(async move { shutdown.wait().await })
+    .await
+    .context("serving the API")?;
 
     tracing::info!(step = "stopped", "runway-site stopped");
     Ok(())
