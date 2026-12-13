@@ -8,6 +8,8 @@ rust-version = "1.99"
 anyhow = "1"
 argon2 = "0.5"
 axum = "0.8"
+caseless = "0.2"
+clap = { version = "4.6.10", features = ["derive"] }
 hex = "0.4"
 lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1", "tokio1-rustls-tls"] }
 rand_core = { version = "0.6", features = ["getrandom"] }

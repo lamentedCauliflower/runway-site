@@ -1,14 +1,38 @@
-//! `runway-site`: the site's backend. It sets up the JSON logs, then runs the
-//! service.
+//! `runway-site`: the site's backend. With a command it changes one User and
+//! exits; otherwise it sets up the JSON logs and runs the service.
 
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
-use runway_site::Settings;
+use clap::Parser;
+use runway_site::{Cli, Command, Settings};
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    let cli = Cli::parse();
+    match cli.command {
+        Some(command) => run_command(command).await,
+        None => serve().await,
+    }
+}
+
+/// Prints what one command did, or why it failed, and gives the exit code.
+async fn run_command(command: Command) -> ExitCode {
+    match runway_site::run_command(command).await {
+        Ok(done) => {
+            println!("{done}");
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("runway-site: {err:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Runs the service until SIGTERM.
+async fn serve() -> ExitCode {
     let settings = match Settings::from_env() {
         Ok(settings) => settings,
         Err(err) => {

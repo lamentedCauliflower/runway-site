@@ -5,13 +5,15 @@ use utoipa::openapi::OpenApi as Document;
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
 
 use crate::accounts::{
-    Accepted, PASSWORD_GUIDANCE, ResendRequest, SignUpRequest, Verified, VerifyEmailRequest,
+    Accepted, ConfirmEmailChangeRequest, EmailChangeRequest, EmailChanged, ResendRequest,
+    SignUpRequest, Verified, VerifyEmailRequest,
 };
 use crate::catalogue::{
     CityItem, CityList, CollectionItem, DesignerItem, ImageCollectionItem, ImageItem, ImageList,
     ImageRendition, ImageRenditions, SeasonItem,
 };
 use crate::error::{ErrorBody, ErrorDetail};
+use crate::passwords::PASSWORD_GUIDANCE;
 use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
 
 #[derive(OpenApi)]
@@ -29,7 +31,9 @@ use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
         crate::sessions::sign_out,
         crate::sessions::me,
         crate::catalogue::images,
-        crate::catalogue::cities
+        crate::catalogue::cities,
+        crate::accounts::request_email_change,
+        crate::accounts::confirm_email_change
     ),
     components(schemas(
         ErrorBody,
@@ -50,7 +54,10 @@ use crate::sessions::{SESSION_COOKIE, SignInRequest, SignedInUser};
         ImageRendition,
         ImageRenditions,
         CityItem,
-        CityList
+        CityList,
+        EmailChangeRequest,
+        ConfirmEmailChangeRequest,
+        EmailChanged
     ))
 )]
 struct ApiDoc;

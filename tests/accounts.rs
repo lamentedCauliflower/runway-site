@@ -437,9 +437,10 @@ async fn passwords_are_counted_in_code_points_after_nfc() {
         "the refusal carries the guidance: {error}"
     );
 
-    // 15 code points are accepted.
+    // 15 code points are accepted. (Fifteen "a"s are refused: they are on
+    // the blocklist, which the passwords tests cover.)
     assert_eq!(
-        sign_up(&api, "fifteen@example.com", &"a".repeat(15))
+        sign_up(&api, "fifteen@example.com", "Zt4!wQ8#nL2@vR6")
             .await
             .status(),
         StatusCode::ACCEPTED

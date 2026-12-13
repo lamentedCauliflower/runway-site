@@ -85,7 +85,7 @@ impl Settings {
         Ok(Self {
             listen: address("RUNWAY_SITE_LISTEN", "127.0.0.1:8080")?,
             public_url: url("RUNWAY_SITE_PUBLIC_URL", "http://127.0.0.1:8080")?,
-            database_url: required("RUNWAY_SITE_DATABASE_URL")?,
+            database_url: database_url()?,
             log: or_default("RUNWAY_SITE_LOG", "info"),
             smtp_host: or_default("RUNWAY_SITE_SMTP_HOST", "127.0.0.1"),
             smtp_port: number("RUNWAY_SITE_SMTP_PORT", 25)?,
@@ -147,6 +147,14 @@ fn session_lifetime() -> Result<u64> {
 
 fn required(name: &str) -> Result<String> {
     std::env::var(name).with_context(|| format!("missing required setting {name}"))
+}
+
+/// `RUNWAY_SITE_DATABASE_URL` alone, for a command that needs no other setting.
+///
+/// # Errors
+/// Returns an error naming the setting when it is missing.
+pub(crate) fn database_url() -> Result<String> {
+    required("RUNWAY_SITE_DATABASE_URL")
 }
 
 fn optional(name: &str) -> Option<String> {
