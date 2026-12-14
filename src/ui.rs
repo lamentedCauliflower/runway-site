@@ -22,11 +22,10 @@ pub async fn harden(
     next: Next,
 ) -> Response {
     let mut response = next.run(request).await;
-    let Ok(csp) = HeaderValue::from_str(&csp(&state.settings.image_origin())) else {
-        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-    };
+    let policy = HeaderValue::from_str(&csp(&state.settings.image_origin()))
+        .expect("the origin is a bare http(s) origin, so the CSP is a valid header value");
     let headers = response.headers_mut();
-    headers.insert(HeaderName::from_static("content-security-policy"), csp);
+    headers.insert(HeaderName::from_static("content-security-policy"), policy);
     headers.insert(
         HeaderName::from_static("x-content-type-options"),
         HeaderValue::from_static("nosniff"),

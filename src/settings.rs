@@ -368,19 +368,20 @@ fn rendition_origin(configured: Option<&str>, catalogue_url: &str) -> Result<Str
     let uri: Uri = value
         .parse()
         .with_context(|| format!("{NAME} is not a URL: {value}"))?;
-    if !matches!(uri.scheme_str(), Some("http" | "https")) {
-        bail!("{NAME} is not an HTTP origin: {value}");
-    }
-    let Some(authority) = uri.authority() else {
+    let (Some(scheme), Some(authority)) = (uri.scheme_str(), uri.authority()) else {
         bail!("{NAME} is not a bare origin: {value}");
     };
-    if uri.path_and_query().is_some() {
+    if !matches!(scheme, "http" | "https") {
+        bail!("{NAME} is not an HTTP origin: {value}");
+    }
+    // `http::Uri` coerces an absolute URL's empty path to `/`, so bareness is
+    // decided on the raw value: the origin rebuilt from the scheme and authority
+    // is all of it, with no path, query, fragment or trailing slash.
+    let origin = format!("{scheme}://{authority}");
+    if origin != value {
         bail!("{NAME} is not a bare origin: {value}");
     }
-    Ok(format!(
-        "{}://{authority}",
-        uri.scheme_str().unwrap_or_default()
-    ))
+    Ok(origin)
 }
 
 #[cfg(test)]
@@ -417,6 +418,20 @@ mod tests {
                     err.to_string().contains("RUNWAY_SITE_RENDITION_ORIGIN"),
                     "{value}: {err}"
                 ),
+            }
+        }
+    }
+
+    #[test]
+    fn a_bare_http_rendition_origin_is_accepted_as_written() {
+        for origin in [
+            "https://images.example.com",
+            "https://images.example.com:8443",
+            "http://127.0.0.1:9000",
+        ] {
+            match rendition_origin(Some(origin), "https://catalogue.example.com") {
+                Ok(value) => assert_eq!(value, origin),
+                Err(err) => panic!("{origin} was refused: {err}"),
             }
         }
     }
