@@ -207,6 +207,49 @@ async fn a_bad_id_filter_is_400_and_an_empty_one_is_absent() {
 }
 
 #[tokio::test]
+async fn a_filter_the_catalogue_refuses_is_400_invalid_filter() {
+    let env = fresh_env().await;
+    let catalogue = FakeCatalogue::start().await;
+    let api = api_with_catalogue(&env, &catalogue).await;
+    let user = signed_in_user(&api).await;
+
+    catalogue.refuse();
+    for query in ["?category=foo", "?gender=x", "?kind=foo"] {
+        let response = user
+            .client
+            .get(api.url(&format!("/api/images{query}")))
+            .send()
+            .await
+            .expect("GET /api/images");
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{query}");
+        let body: Value = response.json().await.expect("a JSON error body");
+        assert_eq!(body["error"]["code"], "invalid_filter", "{query}");
+    }
+}
+
+#[tokio::test]
+async fn an_empty_filter_is_absent_and_an_empty_kind_is_runway() {
+    let env = fresh_env().await;
+    let catalogue = FakeCatalogue::start().await;
+    let api = api_with_catalogue(&env, &catalogue).await;
+    let user = signed_in_user(&api).await;
+
+    feed(&user, &api, "?category=&gender=&kind=").await;
+    let forwarded = params(&catalogue.requests()[0]);
+    assert_eq!(
+        forwarded.get("category"),
+        None,
+        "an empty category is absent"
+    );
+    assert_eq!(forwarded.get("gender"), None, "an empty gender is absent");
+    assert_eq!(
+        forwarded.get("kind").map(String::as_str),
+        Some("runway"),
+        "an empty kind is the default"
+    );
+}
+
+#[tokio::test]
 async fn the_last_page_has_no_next_cursor() {
     let env = fresh_env().await;
     let catalogue = FakeCatalogue::start().await;
@@ -332,6 +375,13 @@ async fn the_openapi_description_names_the_feed_and_the_marks() {
         .expect("GET /api/openapi.json");
     let document: Value = response.json().await.expect("the document");
     assert!(document["paths"]["/api/images"].is_object());
+    let refusal = document["paths"]["/api/images"]["get"]["responses"]["400"]["description"]
+        .as_str()
+        .expect("the Feed's 400 description");
+    assert!(
+        refusal.contains("catalogue"),
+        "the 400 covers a filter the catalogue refuses: {refusal}"
+    );
     assert!(document["paths"]["/api/cities"].is_object());
     let image = &document["components"]["schemas"]["ImageItem"]["properties"];
     assert!(image["liked"].is_object());
