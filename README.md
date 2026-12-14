@@ -2,6 +2,10 @@
 
 Pinterest-like site for fashion designers on the runway catalogue: Users, Likes and Boards
 
+This repository is the site's backend: a JSON API under `/api`, with its Postgres schema, a NixOS module and a devenv stack. Its words (User, Verified, Disabled, Like, Board, Save, Feed, and runway's Designer, Collection, Season, Image, Rendition, Client) are those of [GLOSSARY.md](GLOSSARY.md).
+
+Contents: [developing](#developing-with-devenv), [settings](#settings), [deploying beside runway](#deploying-beside-runway), [the API](#the-api), [the password blocklist](#the-password-blocklist), [testing the schema](#testing-the-schema) and [adding a test](#adding-a-test).
+
 ## Developing with devenv
 
 [devenv](https://devenv.sh) is the development environment. It needs `nix` with flakes and an internet connection the first time, because [runway](https://ferromancer.luna.monkeymeat.xyz/gitea/ferro/runway) comes from its own flake as a devenv input.
@@ -61,7 +65,182 @@ curl -sS -X POST http://127.0.0.1:8082/api/sign-up -H 'content-type: application
 # then POST /api/sign-in, and GET /api/images with the session cookie.
 ```
 
-The API's paths and bodies are in the site's OpenAPI description at `http://127.0.0.1:8082/api/openapi.json`.
+The API's paths and bodies are in the site's OpenAPI description at `http://127.0.0.1:8082/api/openapi.json`; [the API](#the-api) below says what a frontend must follow.
+
+### Dev values and `devenv test`
+
+The devenv shell exports the settings that point the site at the stack: `RUNWAY_SITE_DATABASE_URL`, `RUNWAY_SITE_LISTEN` and `RUNWAY_SITE_PUBLIC_URL` (`127.0.0.1:8082`), `RUNWAY_SITE_CATALOGUE_URL` (`http://127.0.0.1:8080`), `RUNWAY_SITE_CATALOGUE_KEY_FILE` (the dev key above, which is not a secret), and `RUNWAY_SITE_SMTP_HOST`, `RUNWAY_SITE_SMTP_PORT` and `RUNWAY_SITE_SMTP_TLS` (Mailpit, no TLS). The `site` process also sets `RUNWAY_SITE_CATALOGUE_TIMEOUT_MS=30000`, because a dev database on a slow disk can answer the Feed in seconds. Every other setting keeps its default from [Settings](#settings). Each process takes the first free port from 8080, 8081 or 8082, so its port differs when one is taken.
+
+`devenv test` starts Postgres, RustFS and Mailpit, but no `runway-api`, no Worker and no `site`, and runs in order: `cargo fmt --check`, `cargo clippy --all-targets --all-features`, `cargo doc --no-deps` (warnings denied), `cargo test --all-features`, `nix run .#schema-test`, `nix run .#sample-catalogue-test`, `nix fmt -- --ci`, `statix check .`, `deadnix --fail .` and `nix flake check`.
+
+## Settings
+
+`runway-site` reads its settings from `RUNWAY_SITE_*` environment variables. One it cannot parse exits non-zero and names it. The logs are one JSON line per event on stdout.
+
+The defaults below are the binary's, which suit development. Where the NixOS module's default differs it is named, and the module's option for each setting is in the second column ([the options](#the-module)). A `*_FILE` setting names a file that holds the secret and nothing else; the module sets it to the credential systemd hands the unit, so there you set the option, not the setting.
+
+| Setting | Module option | Default | Meaning |
+| --- | --- | --- | --- |
+| `RUNWAY_SITE_DATABASE_URL` | `database.createLocally`, `database.urlFile` | none, required | The site's Postgres database. The service applies its migrations at start. |
+| `RUNWAY_SITE_LISTEN` | `listen` | `127.0.0.1:8080`; the module: `127.0.0.1:8082` | `host:port` the API is served on. |
+| `RUNWAY_SITE_PUBLIC_URL` | `publicUrl` | `http://127.0.0.1:8080`; the module: `http://127.0.0.1:8082` | The site's public base URL: the base of the links in every mail, and the origin [the CSRF guard](#sign-in-the-cookie-and-the-csrf-rules) accepts. Set it to the `https` URL Users see. |
+| `RUNWAY_SITE_LOG` | `log` | `info` | The log filter, in `EnvFilter` syntax, such as `warn` or `runway_site=debug`. |
+| `RUNWAY_SITE_SMTP_HOST` | `smtp.host` | `127.0.0.1` | The relay mail is sent through. |
+| `RUNWAY_SITE_SMTP_PORT` | `smtp.port` | `25` | The relay's port. |
+| `RUNWAY_SITE_SMTP_TLS` | `smtp.tls` | `none` | `none` (plain SMTP), `starttls`, or `implicit` (TLS from the first byte). |
+| `RUNWAY_SITE_SMTP_USER` | `smtp.user` | unset | The relay's user, when it needs one. |
+| `RUNWAY_SITE_SMTP_PASSWORD_FILE` | `smtp.passwordFile` | unset | File that holds the relay's password. |
+| `RUNWAY_SITE_SMTP_FROM` | `smtp.from` | `runway-site <no-reply@localhost>` | The From address of every mail. |
+| `RUNWAY_SITE_ARGON2_MEMORY_KIB` | `argon2.memoryKib` | `65536` | Argon2id's memory cost, in KiB. |
+| `RUNWAY_SITE_ARGON2_ITERATIONS` | `argon2.iterations` | `3` | Argon2id's time cost. |
+| `RUNWAY_SITE_ARGON2_PARALLELISM` | `argon2.parallelism` | `4` | Argon2id's parallelism. |
+| `RUNWAY_SITE_ARGON2_CONCURRENCY` | `argon2.concurrency` | `4` | How many hashes may run at once, so memory stays bounded. |
+| `RUNWAY_SITE_SESSION_LIFETIME_SECONDS` | `sessionLifetimeSeconds` | `2592000` (30 days) | How long a sign-in lasts. 1 to 2592000: the schema allows no more. |
+| `RUNWAY_SITE_HOUSEKEEPING_INTERVAL_SECONDS` | `housekeepingIntervalSeconds` | `3600` | How often the service deletes unverified Users, expired sessions and links, and old sent mail. At least 1. |
+| `RUNWAY_SITE_UNVERIFIED_USER_LIFETIME_SECONDS` | `unverifiedUserLifetimeSeconds` | `604800` (7 days) | How long a User may stay unverified after sign-up. At least 1. |
+| `RUNWAY_SITE_SENT_MAIL_RETENTION_SECONDS` | `sentMailRetentionSeconds` | `604800` (7 days) | How long sent mail is kept. At least 1. |
+| `RUNWAY_SITE_CATALOGUE_URL` | `catalogue.url` | `http://127.0.0.1:8081`; the module: `http://127.0.0.1:8080` | The Catalogue API's base URL. runway's module serves it on `127.0.0.1:8080`. |
+| `RUNWAY_SITE_CATALOGUE_KEY_FILE` | `catalogue.keyFile` | unset: calls carry no `Authorization` header | File that holds the Declared Client's API key, which the service sends as a bearer token. Without it a real Catalogue API refuses every call. |
+| `RUNWAY_SITE_CATALOGUE_TIMEOUT_MS` | `catalogue.timeoutMs` | `5000` | How long one Catalogue API call may take. |
+| `RUNWAY_SITE_TRUSTED_PROXIES` | `trustedProxies` (a list) | `127.0.0.1,::1` | Comma-separated addresses whose `X-Forwarded-For` names the client: see [the reverse proxy](#the-reverse-proxy). |
+| `RUNWAY_SITE_RATE_LIMIT_IP_REQUESTS` | `rateLimit.ipRequests` | `20` | How many requests one client IP may make to each account endpoint in the window. At least 1. |
+| `RUNWAY_SITE_RATE_LIMIT_IP_SECONDS` | `rateLimit.ipSeconds` | `60` | That window. At least 1. |
+| `RUNWAY_SITE_RATE_LIMIT_ADDRESS_REQUESTS` | `rateLimit.addressRequests` | `5` | How many requests one email address may make to each account endpoint in the window, whether or not it has an account. At least 1. |
+| `RUNWAY_SITE_RATE_LIMIT_ADDRESS_SECONDS` | `rateLimit.addressSeconds` | `900` (15 minutes) | That window. At least 1. |
+| `RUNWAY_SITE_SIGN_IN_FREE_FAILURES` | `signIn.freeFailures` | `5` | How many failed sign-ins on one account wait for nothing. At least 1. |
+| `RUNWAY_SITE_SIGN_IN_DELAY_MS` | `signIn.delayMs` | `1000` | The first wait after the free failures; it doubles with every further failure. At least 1. |
+| `RUNWAY_SITE_SIGN_IN_MAX_DELAY_SECONDS` | `signIn.maxDelaySeconds` | `900` (15 minutes) | The cap the doubling reaches. At least 1. |
+
+The rate limits are per account endpoint (sign-up, sign-in, the verification resend and the password reset) and are kept in memory, so a restart clears them. A request over a limit answers 429 with `Retry-After`.
+
+## Deploying beside runway
+
+The outputs a host takes are `packages.<system>.runway-site` (also the default package), `overlays.default` and `nixosModules.default`. The flake also has the `sample-catalogue`, `sample-catalogue-test` and `schema-test` packages and apps (see [The sample catalogue](#the-sample-catalogue) and [Testing the schema](#testing-the-schema)), `checks.<system>.*` (the `runway-site`, `sample-catalogue` and `sample-catalogue-test` packages, and `module-import`) and `formatter.<system>`. The module runs the backend as a hardened systemd service, `runway-site.service`, on a NixOS host that also runs [runway's module](https://ferromancer.luna.monkeymeat.xyz/gitea/ferro/runway) (its README has "Deploying with the NixOS module"). Importing the module changes nothing until `services.runway-site.enable` is set.
+
+### The module
+
+| Option (under `services.runway-site`) | Default | Meaning |
+| --- | --- | --- |
+| `enable` | off | Run the backend. |
+| `package` | the flake's `runway-site` | The package. |
+| `listen` | `127.0.0.1:8082` | `RUNWAY_SITE_LISTEN`. Loopback, and on 8082 because `runway-api` takes 8080 and its Admin Console 8081. No option opens the firewall. |
+| `publicUrl` | `http://127.0.0.1:8082` | `RUNWAY_SITE_PUBLIC_URL`. Set it to the site's `https` URL. |
+| `log` | `info` | `RUNWAY_SITE_LOG`. |
+| `database.createLocally` | on | Set up Postgres 18 on this host with a `runway_site` database and role, beside the ones runway's module ensures, and connect over its Unix socket with peer authentication: no password. |
+| `database.urlFile` | none | Absolute path of a file that holds `RUNWAY_SITE_DATABASE_URL`. Required when `database.createLocally` is off. |
+| `smtp.host`, `smtp.port`, `smtp.tls`, `smtp.user`, `smtp.from` | `127.0.0.1`, `25`, `none`, none, `runway-site <no-reply@localhost>` | The relay's settings, as in [Settings](#settings). `smtp.tls` is `none`, `starttls` or `implicit`. |
+| `smtp.passwordFile` | none | Absolute path of a file that holds the relay's password. |
+| `argon2.memoryKib`, `argon2.iterations`, `argon2.parallelism`, `argon2.concurrency` | `65536`, `3`, `4`, `4` | Argon2id's costs and how many hashes run at once. |
+| `sessionLifetimeSeconds` | `2592000` | `RUNWAY_SITE_SESSION_LIFETIME_SECONDS`, 1 to 2592000. |
+| `housekeepingIntervalSeconds`, `unverifiedUserLifetimeSeconds`, `sentMailRetentionSeconds` | `3600`, `604800`, `604800` | The matching settings. |
+| `catalogue.url` | `http://127.0.0.1:8080` | The Catalogue API's base URL. |
+| `catalogue.keyFile` | none | Absolute path of the file that holds the Declared Client's key. |
+| `catalogue.timeoutMs` | `5000` | One Catalogue API call's timeout. |
+| `trustedProxies` | `[ "127.0.0.1" "::1" ]` | `RUNWAY_SITE_TRUSTED_PROXIES`, as a list. |
+| `rateLimit.ipRequests`, `rateLimit.ipSeconds`, `rateLimit.addressRequests`, `rateLimit.addressSeconds` | `20`, `60`, `5`, `900` | The rate limits. |
+| `signIn.freeFailures`, `signIn.delayMs`, `signIn.maxDelaySeconds` | `5`, `1000`, `900` | The sign-in delay. |
+
+The module fails to evaluate when `database.createLocally` is off and `database.urlFile` is unset, or when a `*File` option is a relative path or in the Nix store.
+
+### Pairing with runway
+
+runway declares the site as a Client and gives it a key; the site sends the same key. Put one key file on the host and name it twice: in runway's `clients.<name>.keyFiles` and in the site's `catalogue.keyFile`. A key is 32 random bytes as 43 characters of base64url; `runway-api generate-key` prints one (runway's README, "Generating a key"). Set `umask 077` before you write the file, so it is never readable by others.
+
+```nix
+{ lib, pkgs, ... }:
+{
+  # both modules ask for Postgres 18, and a host takes one value
+  services.postgresql.package = lib.mkForce pkgs.postgresql_18;
+
+  services.runway = {
+    worker.enable = true;
+    api = {
+      enable = true;
+      publicUrl = "https://catalogue.example.com";
+    };
+    s3.secretAccessKeyFile = "/run/keys/runway-s3-secret";
+    # the Client the site calls the Catalogue API as, and its key file
+    clients.runway-site.keyFiles = [ "/run/keys/runway-site-key" ];
+  };
+
+  services.runway-site = {
+    enable = true;
+    publicUrl = "https://runway.example.com";
+    # the same file; the Catalogue API is on runway's default 127.0.0.1:8080
+    catalogue.keyFile = "/run/keys/runway-site-key";
+    smtp = {
+      host = "smtp.example.com";
+      port = 587;
+      tls = "starttls";
+      user = "runway-site";
+      passwordFile = "/run/keys/runway-site-smtp-password";
+      from = "runway-site <no-reply@example.com>";
+    };
+  };
+}
+```
+
+The host's flake takes `runway-site` as an input beside `runway` and imports `runway.nixosModules.default` and `runway-site.nixosModules.default`. Both modules add their database and role to the host's Postgres 18, but both set `services.postgresql.package`, so the host must settle it once, as the snippet does with `lib.mkForce`. The Client's name is free: only the two files must be the same.
+
+### Credentials
+
+The module never puts a secret in the Nix store. `catalogue.keyFile`, `smtp.passwordFile` and `database.urlFile` are absolute paths, given as strings, of files you put on the host by other means (a secrets manager, `agenix`, `sops-nix`, or by hand), readable by root; never a Nix path literal or a derivation. systemd hands each to the unit with `LoadCredential`, and a small wrapper sets `RUNWAY_SITE_CATALOGUE_KEY_FILE`, `RUNWAY_SITE_SMTP_PASSWORD_FILE` and `RUNWAY_SITE_DATABASE_URL` from `$CREDENTIALS_DIRECTORY` at run time. The unit runs as the dynamic user `runway_site`, which peer authentication maps to the local database's role.
+
+### The reverse proxy
+
+The service speaks plain HTTP on loopback. A reverse proxy on the host terminates TLS; the module does not set one up. The session cookie is `Secure`, so a browser signs in over `https` only. Serve the frontend and the API from one origin, the one `publicUrl` names: send `/api` to `127.0.0.1:8082` and the rest to the frontend, because the backend answers 404 outside `/api`.
+
+The site limits requests by client IP, so the proxy must set `X-Forwarded-For`, and the site believes it only when the connection comes from an address in `trustedProxies`, loopback by default, which suits a proxy on the host. It takes the right-most entry, the one the trusted proxy appended, so a client cannot choose its own address by sending the header. A proxy on another machine must be added to `trustedProxies`; until then every request counts as the proxy's, and one client can exhaust the limits for all.
+
+### Disabling a User
+
+The Operator bars a User from signing in with a command on the host, against the site's database. Their sessions end at once and their Likes and Boards stay. A command takes the User's email address, in any case, reads only `RUNWAY_SITE_DATABASE_URL`, prints what it did, and exits non-zero when no User has the address or the database cannot be reached:
+
+```sh
+runway-site disable-user designer@example.com   # user designer@example.com is now disabled
+runway-site enable-user designer@example.com    # user designer@example.com is now enabled
+```
+
+Both are idempotent and say when the User was already in that state. The module does not put the binary on `PATH`; add `environment.systemPackages = [ config.services.runway-site.package ];`. With the local database, run it as the `postgres` OS user, which peer authentication accepts, and name the database by its socket:
+
+```sh
+sudo -u postgres env RUNWAY_SITE_DATABASE_URL='postgres:///runway_site?host=/run/postgresql' \
+  runway-site disable-user designer@example.com
+```
+
+With an external database, set `RUNWAY_SITE_DATABASE_URL` to what `database.urlFile` holds.
+
+## The API
+
+The API is JSON under `/api`. Its OpenAPI 3 description is generated from the handlers and is the reference for every path, body and status: `GET /api/openapi.json`, which needs no sign-in. The paths are:
+
+- **Accounts, open:** `POST /api/sign-up`, `/api/verify-email`, `/api/verify-email/resend`, `/api/sign-in`, `/api/password-reset` and `/api/password-reset/confirm`.
+- **The signed-in User:** `POST /api/sign-out`; `GET`, `PATCH` and `DELETE /api/me`; `PUT /api/me/password`; `POST /api/me/email` and `/api/me/email/confirm`.
+- **The catalogue:** `GET /api/images` (the Feed), `/api/images/{id}`, `/api/cities`, `/api/seasons`, `/api/designers`, `/api/designers/{id}`, `/api/collections/{id}` and `/api/image-collections/{id}/images`.
+- **Likes:** `PUT` and `DELETE /api/images/{id}/like`, and `GET /api/likes`.
+- **Boards and Saves:** `GET` and `POST /api/boards`; `PATCH` and `DELETE /api/boards/{id}`; `GET /api/boards/{id}/saves`; `PUT` and `DELETE /api/boards/{id}/saves/{image_id}`.
+
+Every path but the open accounts and the description needs a live session; without one, and for an unknown path under `/api`, the answer is 401. A failed request has the body `{"error": {"code": "…", "message": "…"}}`, with a `guidance` sentence when a password is refused, and a 429 has `Retry-After`. The Feed, the Designer index, an Image Collection's Images, Likes and a Board's Saves are paged: send the previous page's `next_cursor` as `cursor`. The Boards list, the Cities and the Seasons are not paged.
+
+### Sign-in, the cookie and the CSRF rules
+
+- **Sign-up** takes `email`, `display_name` and `password` and answers 202 whether or not the address has an account. A new address is mailed a verification link; an address that already has an account is mailed a notice instead and no User is made, so a frontend must not wait for a link that never comes. A password is 15 to 1024 characters after Unicode normalisation (NFC), is not on [the blocklist](#the-password-blocklist), and is not the site's name or the User's email address; a refusal is a 422 with `guidance`.
+- **Sign-in** is `POST /api/sign-in` with `email` and `password`. Success is 200 with `{"email", "display_name"}` and sets the session cookie. An unknown address and a wrong password give the same 401, `invalid_credentials`. A right password for a User who is not Verified or is Disabled is a 403, `email_not_verified` or `user_disabled`. Too many tries is a 429.
+- **The cookie** is `__Host-runway-site-session`, with `Path=/; Secure; HttpOnly; SameSite=Lax` and a `Max-Age` of the session lifetime. A script cannot read it, and the browser sends it on every same-origin call. `POST /api/sign-out` and deleting the account end the session and clear the cookie. Changing the password ends the User's other sessions and sets a fresh cookie; a password reset ends every session.
+- **CSRF.** An unsafe request (any but `GET`, `HEAD`, `OPTIONS` and `TRACE`) must pass, or it answers 403 `cross_site_request`: a `Sec-Fetch-Site` header, which a browser adds itself, must say `same-origin`; when there is none, an `Origin` header must equal the origin of `publicUrl`; with neither, as from `curl`, it passes, because there is no ambient cookie to abuse. A body must be `Content-Type: application/json`, or the answer is 415. So the frontend must be served from the same origin as the API: the backend sends no CORS headers.
+- **Links in mail.** The site mails links to pages of the frontend under `publicUrl`, with the token in the fragment, which a browser never sends to a server. The frontend must serve these paths, read the token from `location.hash` and POST it as JSON. A `GET` never uses a token, so a mail scanner that opens a link does no harm.
+
+| Path in the mail | The link works for | The page POSTs |
+| --- | --- | --- |
+| `/verify-email#token=…` | 24 hours | `{"token"}` to `/api/verify-email` |
+| `/reset-password#token=…` | 1 hour | `{"token", "new_password"}` to `/api/password-reset/confirm` |
+| `/confirm-email#token=…` | 24 hours | `{"token"}` to `/api/me/email/confirm`, which needs sign-in |
+
+The frontend must also serve `/reset-password` without a token, where a User asks for a reset: the mail that tells a User their password changed points there.
+
+## The password blocklist
+
+`data/blocklist.txt` holds the 122,473 passwords the site refuses at sign-up, password reset and password change. It is bundled into the binary, so neither the build nor the tests need the network. Its source is SecLists' `Passwords/Common-Credentials/Pwdb_top-10000000.txt`, from [Pwdb-Public](https://github.com/ignis-sec/Pwdb-Public). Both projects are MIT-licensed: the licences are `data/LICENSE-SecLists` and `data/LICENSE-Pwdb-Public`. `data/README.md` has the pinned commit, the filtering, and how `scripts/generate-blocklist.sh` regenerates the file.
 
 ## Testing the schema
 
