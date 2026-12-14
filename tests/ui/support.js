@@ -151,3 +151,27 @@ export async function signedIn(page, account, next = '/') {
   await signInThroughForm(page, account);
   await expect(page.getByRole('navigation', { name: 'Places' })).toBeVisible();
 }
+
+/**
+ * The link to a page of the site in a mail to an address, waiting for it: the
+ * whole address, with its `#token=…`, as a User would open it.
+ *
+ * @param {Request} request
+ * @param {string} email
+ * @param {'/verify-email' | '/reset-password'} path
+ */
+export async function linkFromMail(request, email, path) {
+  /** @type {string | undefined} */
+  let link;
+  const pattern = new RegExp(`https?://\\S+?${path}#token=[A-Za-z0-9_-]+`);
+  await expect
+    .poll(
+      async () => {
+        for (const mail of await mailTo(request, email)) link = mail.text.match(pattern)?.[0];
+        return link;
+      },
+      { message: `a mail to ${email} with a link to ${path}`, timeout: 15_000 },
+    )
+    .toBeTruthy();
+  return /** @type {string} */ (link);
+}

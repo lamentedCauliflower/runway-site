@@ -194,6 +194,19 @@ input:not([type="checkbox"]) {
   }
 }
 
+/* The words beside a field: what it is for, and how to fill it. */
+.guide {
+  display: block;
+  max-inline-size: 28rem;
+  margin-block-start: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+input[aria-invalid="true"] {
+  border-color: var(--heat);
+}
+
 /* What the page says back: plain, or on red for an error. */
 .msg {
   max-inline-size: 34rem;
