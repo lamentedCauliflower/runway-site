@@ -53,11 +53,8 @@ test.describe('the account page', () => {
   }) => {
     await openAccount(page, request);
     const name = page.getByLabel('The site greets you by it');
-    // The field itself stops 50 characters; the API refuses what is only spaces.
-    await name.fill('   x');
-    await name.evaluate((input) => {
-      if (input instanceof HTMLInputElement) input.value = '   ';
-    });
+    // The field stops 50 characters itself; the API refuses a name of only spaces.
+    await name.fill('   ');
     await page.getByRole('button', { name: 'Change it' }).click();
     await expect(
       page.getByRole('alert').filter({ hasText: 'A name is 1 to 50 characters' }),
@@ -315,18 +312,15 @@ test.describe('the account page', () => {
   });
 
   test('the account page works by keyboard, with the focus in sight', async ({ page, request }) => {
-    await openAccount(page, request);
+    const user = await openAccount(page, request);
     await page.getByLabel('The site greets you by it').focus();
     /** What the focus is on, by the name a User hears. */
     const focused = () =>
       page.evaluate(() => {
         const element = document.activeElement;
-        return (
-          element?.getAttribute('aria-label') ??
-          element?.textContent?.trim() ??
-          element?.closest('div')?.querySelector('label')?.textContent ??
-          ''
-        );
+        const labelled =
+          element instanceof HTMLInputElement ? element.labels?.[0]?.textContent : '';
+        return labelled || element?.textContent?.trim() || '';
       });
     const order = [
       'Change it',
@@ -352,7 +346,7 @@ test.describe('the account page', () => {
     }
 
     // The keyboard alone deletes: Enter in the password field asks first.
-    await page.getByLabel('Your password').focus();
+    await page.getByLabel('Your password').fill(user.password);
     await page.keyboard.press('Enter');
     const panel = page.getByRole('dialog', { name: 'Delete your account?' });
     await expect(panel).toBeVisible();

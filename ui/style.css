@@ -180,6 +180,13 @@ input:not([type="checkbox"]) {
   border-radius: 0;
 }
 
+/* The words-for-a-screen-reader rule loses to the field's own width above. */
+input.sr {
+  inline-size: 1px;
+  padding: 0;
+  border: 0;
+}
+
 .row-in {
   display: flex;
   gap: 6px;
