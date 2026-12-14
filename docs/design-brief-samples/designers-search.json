@@ -1,0 +1,250 @@
+{
+  "items": [
+    {
+      "id": 4,
+      "name": "Delphine Marchetti",
+      "cover": {
+        "id": 17,
+        "position": 0,
+        "image_collection": {
+          "id": 9,
+          "kind": "runway"
+        },
+        "collection": {
+          "id": 7,
+          "designer": {
+            "id": 4,
+            "name": "Delphine Marchetti"
+          },
+          "season": {
+            "year": 2026,
+            "term": "prefall"
+          },
+          "category": "ready_to_wear",
+          "gender": "women",
+          "city": {
+            "id": 3,
+            "name": "Milan",
+            "country": "Italy"
+          }
+        },
+        "renditions": {
+          "thumbnail": {
+            "url": "http://127.0.0.1:8080/v1/renditions/ed0656b721d4b77f454a93ce5d27d036d28c59a23bebebbb9eb2d03e3762e90c",
+            "width": 512,
+            "height": 512,
+            "byte_size": 297,
+            "content_type": "image/svg+xml"
+          },
+          "full": {
+            "url": "http://127.0.0.1:8080/v1/renditions/daf6be6688c262817cfcd5143a1b6ab1fa1b2158fa7bf7c3b4aeec80324e317f",
+            "width": 1000,
+            "height": 1000,
+            "byte_size": 298,
+            "content_type": "image/svg+xml"
+          }
+        },
+        "liked": true,
+        "board_ids": []
+      }
+    },
+    {
+      "id": 1,
+      "name": "Aurora Vale",
+      "cover": {
+        "id": 1,
+        "position": 0,
+        "image_collection": {
+          "id": 1,
+          "kind": "runway"
+        },
+        "collection": {
+          "id": 1,
+          "designer": {
+            "id": 1,
+            "name": "Aurora Vale"
+          },
+          "season": {
+            "year": 2026,
+            "term": "spring_summer"
+          },
+          "category": "ready_to_wear",
+          "gender": "women",
+          "city": {
+            "id": 1,
+            "name": "Paris",
+            "country": "France"
+          }
+        },
+        "renditions": {
+          "thumbnail": {
+            "url": "http://127.0.0.1:8080/v1/renditions/55864c55144cafcaa9885fed70b8e2ad952b0bb9489e2f41bfc9beef085a6af7",
+            "width": 341,
+            "height": 512,
+            "byte_size": 296,
+            "content_type": "image/svg+xml"
+          },
+          "full": {
+            "url": "http://127.0.0.1:8080/v1/renditions/0ea163d2aefefe83071f65ecc1540edf9a1a5a5ef8d644fcc078235fc96b90a1",
+            "width": 800,
+            "height": 1200,
+            "byte_size": 294,
+            "content_type": "image/svg+xml"
+          }
+        },
+        "liked": true,
+        "board_ids": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "name": "Bastien Roux",
+      "cover": {
+        "id": 9,
+        "position": 0,
+        "image_collection": {
+          "id": 5,
+          "kind": "atmosphere"
+        },
+        "collection": {
+          "id": 3,
+          "designer": {
+            "id": 2,
+            "name": "Bastien Roux"
+          },
+          "season": {
+            "year": 2026,
+            "term": "cruise"
+          },
+          "category": "haute_couture",
+          "gender": "women",
+          "city": {
+            "id": 3,
+            "name": "Milan",
+            "country": "Italy"
+          }
+        },
+        "renditions": {
+          "thumbnail": {
+            "url": "http://127.0.0.1:8080/v1/renditions/d5dee78ebd580f4f08d2d564fd2b2139c907ba98120e30fc82a7df33113be382",
+            "width": 288,
+            "height": 512,
+            "byte_size": 300,
+            "content_type": "image/svg+xml"
+          },
+          "full": {
+            "url": "http://127.0.0.1:8080/v1/renditions/9e6acfcb8b1281d5f6c0d67a3c1635df44552eadd5af104cc21f198b9a042031",
+            "width": 900,
+            "height": 1600,
+            "byte_size": 298,
+            "content_type": "image/svg+xml"
+          }
+        },
+        "liked": false,
+        "board_ids": [
+          2
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "name": "Ciel Ito",
+      "cover": {
+        "id": 13,
+        "position": 0,
+        "image_collection": {
+          "id": 7,
+          "kind": "lookbook"
+        },
+        "collection": {
+          "id": 5,
+          "designer": {
+            "id": 3,
+            "name": "Ciel Ito"
+          },
+          "season": {
+            "year": 2026,
+            "term": "spring_summer"
+          },
+          "category": "ready_to_wear",
+          "gender": "men",
+          "city": {
+            "id": 5,
+            "name": "Tokyo",
+            "country": "Japan"
+          }
+        },
+        "renditions": {
+          "thumbnail": {
+            "url": "http://127.0.0.1:8080/v1/renditions/66ba3ee38068c6ef560169ed1f40ecac86a2bdb2cd80f59aee503d3275c43840",
+            "width": 512,
+            "height": 288,
+            "byte_size": 299,
+            "content_type": "image/svg+xml"
+          },
+          "full": {
+            "url": "http://127.0.0.1:8080/v1/renditions/5a177df67811cacc103e48b46e692a68f9c418cd73f0dfc0ff81285d75afe3ec",
+            "width": 1600,
+            "height": 900,
+            "byte_size": 297,
+            "content_type": "image/svg+xml"
+          }
+        },
+        "liked": true,
+        "board_ids": []
+      }
+    },
+    {
+      "id": 5,
+      "name": "Emeka Okafor",
+      "cover": {
+        "id": 19,
+        "position": 0,
+        "image_collection": {
+          "id": 10,
+          "kind": "runway"
+        },
+        "collection": {
+          "id": 8,
+          "designer": {
+            "id": 5,
+            "name": "Emeka Okafor"
+          },
+          "season": {
+            "year": 2025,
+            "term": "fall_winter"
+          },
+          "category": "ready_to_wear",
+          "gender": "men",
+          "city": {
+            "id": 8,
+            "name": "Lagos",
+            "country": "Nigeria"
+          }
+        },
+        "renditions": {
+          "thumbnail": {
+            "url": "http://127.0.0.1:8080/v1/renditions/413683383538d1bdcaa13d557c71f945ffa3d69a65e3d53ccbecc22d4b031509",
+            "width": 288,
+            "height": 512,
+            "byte_size": 297,
+            "content_type": "image/svg+xml"
+          },
+          "full": {
+            "url": "http://127.0.0.1:8080/v1/renditions/c9371aa1dba9bff5d826199ff871257940eb5208ce7c8f06b77c7f21b1932aa9",
+            "width": 900,
+            "height": 1600,
+            "byte_size": 295,
+            "content_type": "image/svg+xml"
+          }
+        },
+        "liked": false,
+        "board_ids": []
+      }
+    }
+  ],
+  "next_cursor": null
+}

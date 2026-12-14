@@ -1,0 +1,93 @@
+{
+  "items": [
+    {
+      "id": 13,
+      "position": 0,
+      "image_collection": {
+        "id": 7,
+        "kind": "lookbook"
+      },
+      "collection": {
+        "id": 5,
+        "designer": {
+          "id": 3,
+          "name": "Ciel Ito"
+        },
+        "season": {
+          "year": 2026,
+          "term": "spring_summer"
+        },
+        "category": "ready_to_wear",
+        "gender": "men",
+        "city": {
+          "id": 5,
+          "name": "Tokyo",
+          "country": "Japan"
+        }
+      },
+      "renditions": {
+        "thumbnail": {
+          "url": "http://127.0.0.1:8080/v1/renditions/66ba3ee38068c6ef560169ed1f40ecac86a2bdb2cd80f59aee503d3275c43840",
+          "width": 512,
+          "height": 288,
+          "byte_size": 299,
+          "content_type": "image/svg+xml"
+        },
+        "full": {
+          "url": "http://127.0.0.1:8080/v1/renditions/5a177df67811cacc103e48b46e692a68f9c418cd73f0dfc0ff81285d75afe3ec",
+          "width": 1600,
+          "height": 900,
+          "byte_size": 297,
+          "content_type": "image/svg+xml"
+        }
+      },
+      "liked": true,
+      "board_ids": []
+    },
+    {
+      "id": 17,
+      "position": 0,
+      "image_collection": {
+        "id": 9,
+        "kind": "runway"
+      },
+      "collection": {
+        "id": 7,
+        "designer": {
+          "id": 4,
+          "name": "Delphine Marchetti"
+        },
+        "season": {
+          "year": 2026,
+          "term": "prefall"
+        },
+        "category": "ready_to_wear",
+        "gender": "women",
+        "city": {
+          "id": 3,
+          "name": "Milan",
+          "country": "Italy"
+        }
+      },
+      "renditions": {
+        "thumbnail": {
+          "url": "http://127.0.0.1:8080/v1/renditions/ed0656b721d4b77f454a93ce5d27d036d28c59a23bebebbb9eb2d03e3762e90c",
+          "width": 512,
+          "height": 512,
+          "byte_size": 297,
+          "content_type": "image/svg+xml"
+        },
+        "full": {
+          "url": "http://127.0.0.1:8080/v1/renditions/daf6be6688c262817cfcd5143a1b6ab1fa1b2158fa7bf7c3b4aeec80324e317f",
+          "width": 1000,
+          "height": 1000,
+          "byte_size": 298,
+          "content_type": "image/svg+xml"
+        }
+      },
+      "liked": true,
+      "board_ids": []
+    }
+  ],
+  "next_cursor": "7b2274223a313739373231333439393630323639322c2269223a31377d"
+}

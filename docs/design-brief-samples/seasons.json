@@ -1,0 +1,29 @@
+{
+  "items": [
+    {
+      "year": 2026,
+      "term": "prefall"
+    },
+    {
+      "year": 2026,
+      "term": "spring_summer"
+    },
+    {
+      "year": 2026,
+      "term": "cruise"
+    },
+    {
+      "year": 2025,
+      "term": "fall_winter"
+    },
+    {
+      "year": 2025,
+      "term": "spring_summer"
+    },
+    {
+      "year": 2024,
+      "term": "fall_winter"
+    }
+  ],
+  "next_cursor": null
+}

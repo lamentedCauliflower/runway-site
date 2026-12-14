@@ -1,0 +1,30 @@
+{
+  "items": [
+    {
+      "id": 8,
+      "name": "Lagos",
+      "country": "Nigeria"
+    },
+    {
+      "id": 3,
+      "name": "Milan",
+      "country": "Italy"
+    },
+    {
+      "id": 1,
+      "name": "Paris",
+      "country": "France"
+    },
+    {
+      "id": 4,
+      "name": "Rio de Janeiro",
+      "country": "Brazil"
+    },
+    {
+      "id": 5,
+      "name": "Tokyo",
+      "country": "Japan"
+    }
+  ],
+  "next_cursor": null
+}
