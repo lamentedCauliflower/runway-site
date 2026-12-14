@@ -100,6 +100,7 @@ The defaults below are the binary's, which suit development. Where the NixOS mod
 | `RUNWAY_SITE_UNVERIFIED_USER_LIFETIME_SECONDS` | `unverifiedUserLifetimeSeconds` | `604800` (7 days) | How long a User may stay unverified after sign-up. At least 1. |
 | `RUNWAY_SITE_SENT_MAIL_RETENTION_SECONDS` | `sentMailRetentionSeconds` | `604800` (7 days) | How long sent mail is kept. At least 1. |
 | `RUNWAY_SITE_CATALOGUE_URL` | `catalogue.url` | `http://127.0.0.1:8081`; the module: `http://127.0.0.1:8080` | The Catalogue API's base URL. runway's module serves it on `127.0.0.1:8080`. |
+| `RUNWAY_SITE_RENDITION_ORIGIN` | `catalogue.renditionOrigin` | the origin (scheme, host and optional port) of `RUNWAY_SITE_CATALOGUE_URL` | The origin the UI's Content-Security-Policy allows for Rendition images. Set it to runway's public origin when that differs from the Catalogue URL: under the module the Catalogue URL is usually loopback, while runway's Rendition URLs use its public URL, so without this the browser blocks every image. |
 | `RUNWAY_SITE_CATALOGUE_KEY_FILE` | `catalogue.keyFile` | unset: calls carry no `Authorization` header | File that holds the Declared Client's API key, which the service sends as a bearer token. Without it a real Catalogue API refuses every call. |
 | `RUNWAY_SITE_CATALOGUE_TIMEOUT_MS` | `catalogue.timeoutMs` | `5000` | How long one Catalogue API call may take. |
 | `RUNWAY_SITE_TRUSTED_PROXIES` | `trustedProxies` (a list) | `127.0.0.1,::1` | Comma-separated addresses whose `X-Forwarded-For` names the client: see [the reverse proxy](#the-reverse-proxy). |
@@ -134,6 +135,7 @@ The outputs a host takes are `packages.<system>.runway-site` (also the default p
 | `sessionLifetimeSeconds` | `2592000` | `RUNWAY_SITE_SESSION_LIFETIME_SECONDS`, 1 to 2592000. |
 | `housekeepingIntervalSeconds`, `unverifiedUserLifetimeSeconds`, `sentMailRetentionSeconds` | `3600`, `604800`, `604800` | The matching settings. |
 | `catalogue.url` | `http://127.0.0.1:8080` | The Catalogue API's base URL. |
+| `catalogue.renditionOrigin` | the origin of `catalogue.url` | `RUNWAY_SITE_RENDITION_ORIGIN`, the origin the CSP allows for images. Under this module the Catalogue URL is usually loopback, while runway's Rendition URLs use runway's public URL: set this to runway's public origin or the browser blocks every image. |
 | `catalogue.keyFile` | none | Absolute path of the file that holds the Declared Client's key. |
 | `catalogue.timeoutMs` | `5000` | One Catalogue API call's timeout. |
 | `trustedProxies` | `[ "127.0.0.1" "::1" ]` | `RUNWAY_SITE_TRUSTED_PROXIES`, as a list. |

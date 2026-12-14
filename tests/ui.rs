@@ -35,12 +35,90 @@ fn header<'a>(response: &'a reqwest::Response, name: &reqwest::header::HeaderNam
         .expect("a text header")
 }
 
+fn csp(origin: &str) -> String {
+    format!(
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' {origin}; \
+         font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; \
+         form-action 'self'; frame-ancestors 'none'"
+    )
+}
+
+fn csp_header() -> reqwest::header::HeaderName {
+    reqwest::header::HeaderName::from_static("content-security-policy")
+}
+
+fn assert_hardened(response: &reqwest::Response, origin: &str) {
+    assert_eq!(header(response, &csp_header()), csp(origin));
+    assert_eq!(
+        header(
+            response,
+            &reqwest::header::HeaderName::from_static("x-content-type-options")
+        ),
+        "nosniff"
+    );
+    assert_eq!(
+        header(
+            response,
+            &reqwest::header::HeaderName::from_static("referrer-policy")
+        ),
+        "no-referrer"
+    );
+}
+
 async fn get(api: &Api, path: &str) -> reqwest::Response {
     client()
         .get(api.url(path))
         .send()
         .await
         .expect("a request outside /api")
+}
+
+#[tokio::test]
+async fn every_response_outside_api_carries_the_hardening_headers() {
+    let env = fresh_env().await;
+    let api = Api::start_with(&env, |settings| {
+        settings.catalogue_url = "https://catalogue.example.com/v1".to_string();
+    })
+    .await;
+    let origin = "https://catalogue.example.com";
+
+    for path in ["/", "/designers/1", "/style.css"] {
+        let response = get(&api, path).await;
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        assert_hardened(&response, origin);
+    }
+
+    let response = get(&api, "/").await;
+    let etag = header(&response, &ETAG).to_string();
+    let response = client()
+        .get(api.url("/"))
+        .header(IF_NONE_MATCH, &etag)
+        .send()
+        .await
+        .expect("a revalidating request");
+    assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
+    assert_hardened(&response, origin);
+
+    let response = get(&api, "/missing.css").await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    assert_hardened(&response, origin);
+
+    let response = client().post(api.url("/")).send().await.expect("POST /");
+    assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+    assert_hardened(&response, origin);
+}
+
+#[tokio::test]
+async fn a_configured_rendition_origin_is_allowed_for_images() {
+    let env = fresh_env().await;
+    let api = Api::start_with(&env, |settings| {
+        settings.rendition_origin = Some("https://images.runway.test:8443".to_string());
+    })
+    .await;
+
+    let response = get(&api, "/").await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_hardened(&response, "https://images.runway.test:8443");
 }
 
 /// One request with the raw path sent exactly as written, since a URL parser
