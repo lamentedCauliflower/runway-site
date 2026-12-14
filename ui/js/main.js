@@ -3,7 +3,9 @@
 import { asApiError, setUnauthorizedHandler } from './api.js';
 import { must } from './dom.js';
 import { hush, markPlace, onSignOut, showDock } from './frame.js';
+import { accountPage } from './pages/account.js';
 import { coming } from './pages/coming.js';
+import { confirmEmailPage } from './pages/confirm-email.js';
 import { notFound } from './pages/not-found.js';
 import { resetPasswordPage } from './pages/reset-password.js';
 import { setNotice, signInPage } from './pages/sign-in.js';
@@ -20,12 +22,12 @@ addRoute('/sign-in', signInPage, { open: true });
 addRoute('/sign-up', signUpPage, { open: true });
 addRoute('/verify-email', verifyEmailPage, { open: true });
 addRoute('/reset-password', resetPasswordPage, { open: true });
-addRoute('/confirm-email', coming('Confirm your address'));
+addRoute('/confirm-email', confirmEmailPage);
 addRoute('/', coming('The Feed'));
 addRoute('/designers', coming('Designers'));
 addRoute('/likes', coming('Likes'));
 addRoute('/boards', coming('Boards'));
-addRoute('/account', coming('Your account'));
+addRoute('/account', accountPage);
 
 /** The sign-in address that brings the User back to where they are. */
 function signInUrl() {
