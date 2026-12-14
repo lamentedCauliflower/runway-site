@@ -4,7 +4,31 @@
 
 import { h, svg } from './dom.js';
 
+/** The picture the title is drawn in, in SVG units. */
+const PICTURE = { width: 1000, height: 440 };
+/** Where the arc leaves the axis (6% in), and where it meets the right edge. */
+const FROM = { x: (PICTURE.width * 6) / 100, y: 400 };
+const TO = { x: PICTURE.width, y: 170 };
+/** The arc is a piece of a wide circle, so it climbs gently. */
+const RADIUS = 2000;
+/** The length the title is stretched or squeezed to along the arc. */
+const RUN = 900;
+/** The largest its letters may be. */
+const LARGEST = 170;
+/** The room a title may take, and how many em a letter of it takes on average. */
+const ROOM = PICTURE.width - 30;
+const EM_PER_LETTER = 0.8;
+
 let arcs = 0;
+
+/**
+ * The arc as an SVG path: from `FROM` to `TO`, bending upwards.
+ *
+ * @returns {string}
+ */
+function arcPath() {
+  return `M${FROM.x} ${FROM.y} A${RADIUS} ${RADIUS} 0 0 1 ${TO.x} ${TO.y}`;
+}
 
 /**
  * A title set on the arc. The words are also there for a screen reader.
@@ -14,29 +38,30 @@ let arcs = 0;
  */
 export function curve(text, tag = 'h1') {
   const id = `arc-${++arcs}`;
-  const size = Math.min(170, 970 / (text.length * 0.8));
-  const picture = svg('svg', {
-    viewBox: '0 0 1000 440',
-    preserveAspectRatio: 'xMinYMax meet',
-    'aria-hidden': 'true',
-    focusable: 'false',
-  });
-  picture.append(svg('path', { id, d: 'M60 400A2000 2000 0 0 1 1000 170', fill: 'none' }));
+  // Short titles are as large as they may be; long ones shrink to fit the room.
+  const size = Math.min(LARGEST, ROOM / (EM_PER_LETTER * Math.max(1, text.length)));
+
+  const along = svg('textPath', { href: `#${id}` }, [text]);
   // Firefox honours the length on the text, not on its textPath.
-  const label = svg('text', {
-    'font-size': size.toFixed(1),
-    textLength: '900',
-    lengthAdjust: 'spacingAndGlyphs',
-  });
-  const along = svg('textPath', { href: `#${id}` });
-  along.textContent = text;
-  label.append(along);
-  picture.append(label);
-  const heading = h(tag, { class: 'curve', tabindex: tag === 'h1' ? '-1' : null }, [
+  const label = svg(
+    'text',
+    { 'font-size': size.toFixed(1), textLength: String(RUN), lengthAdjust: 'spacingAndGlyphs' },
+    [along],
+  );
+  const picture = svg(
+    'svg',
+    {
+      viewBox: `0 0 ${PICTURE.width} ${PICTURE.height}`,
+      preserveAspectRatio: 'xMinYMax meet',
+      'aria-hidden': 'true',
+      focusable: 'false',
+    },
+    [svg('path', { id, d: arcPath(), fill: 'none' }), label],
+  );
+  return h(tag, { class: 'curve', tabindex: tag === 'h1' ? '-1' : null }, [
     picture,
     h('span', { class: 'sr' }, [text]),
   ]);
-  return heading;
 }
 
 /**
