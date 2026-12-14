@@ -223,12 +223,6 @@ in
       cargo clippy --all-targets --all-features
       RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
       cargo test --all-features
-      nix run .#schema-test
-      RUNWAY_MIGRATIONS=${lib.escapeShellArg runwayMigrations} nix run .#sample-catalogue-test
-      nix fmt -- --ci
-      statix check .
-      deadnix --fail .
-      nix flake check
 
       tsc --noEmit
       biome ci --error-on-warnings
@@ -242,6 +236,13 @@ in
       export MAILPIT_TEST_URL="http://127.0.0.1:${toString mailpitUiPort}"
       export RUNWAY_ADMIN_TEST_PASSWORD=${lib.escapeShellArg devAdminPassword}
       playwright test
+
+      nix run .#schema-test
+      RUNWAY_MIGRATIONS=${lib.escapeShellArg runwayMigrations} nix run .#sample-catalogue-test
+      nix fmt -- --ci
+      statix check .
+      deadnix --fail .
+      nix flake check
     '';
   };
 }
