@@ -1,10 +1,23 @@
 {
   description = "runway-site: the site's backend and Postgres schema, with its schema harness";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+
+    # The VM test runs runway's module beside the site's, so the flake carries
+    # runway as an input, on our nixpkgs.
+    runway = {
+      url = "git+https://ferromancer.luna.monkeymeat.xyz/gitea/ferro/runway.git?ref=main";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+  };
 
   outputs =
-    { self, nixpkgs }:
+    {
+      self,
+      nixpkgs,
+      runway,
+    }:
     let
       inherit (nixpkgs) lib;
       systems = [
@@ -63,6 +76,9 @@
           module-import = import ./nix/module-import-test.nix {
             inherit (pkgs) lib;
             inherit pkgs self;
+          };
+          nixos-vm = import ./nix/vm-test.nix {
+            inherit pkgs runway self;
           };
         }
       );

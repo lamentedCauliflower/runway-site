@@ -389,10 +389,13 @@ in
     ];
 
     # The local database, added to the one runway's module may ensure on the
-    # same host.
+    # same host. The package is a strong default: a host's own choice, such as
+    # runway's module, which sets Postgres 18 at normal priority, wins over it,
+    # and it wins over nixpkgs' stateVersion default. `mkDefault` would tie
+    # with that default, and two definitions of one package conflict.
     services.postgresql = lib.mkIf localDatabase {
       enable = true;
-      package = pkgs.postgresql_18;
+      package = lib.mkOverride 900 pkgs.postgresql_18;
       ensureDatabases = [ databaseName ];
       ensureUsers = [
         {
