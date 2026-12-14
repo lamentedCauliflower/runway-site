@@ -10,9 +10,11 @@
 #
 # The guest reaches no host on the internet: QEMU's user-mode network routes
 # nothing out of the guest, DHCP is off, and the script asserts that no default
-# route exists. The test's own VLAN is the driver's, not the site's. The
-# secrets are written under /run at boot, as an Operator's are, so neither
-# enters the Nix store.
+# route exists.
+#
+# The key and the S3 secret are the test's own fixed values (as devenv's dev key
+# is), not an Operator's secrets, so the store holds them. The module is handed
+# a path and reads the file at run time; only that keeps a real key out of it.
 {
   pkgs,
   runway,
@@ -69,7 +71,7 @@ pkgs.testers.runNixOSTest {
 
       # The declared secrets, written before the units that load them.
       systemd.services.runway-site-test-secrets = {
-        description = "The test's Declared Client key and S3 secret, outside the store";
+        description = "The test's fixed Declared Client key and S3 secret, under /run";
         before = [
           "runway-rustfs-environment.service"
           "runway-api.service"
