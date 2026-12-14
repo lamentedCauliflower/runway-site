@@ -1,0 +1,404 @@
+{
+  "items": [
+    {
+      "id": 6,
+      "position": 1,
+      "image_collection": {
+        "id": 3,
+        "kind": "runway"
+      },
+      "collection": {
+        "id": 2,
+        "designer": {
+          "id": 1,
+          "name": "Aurora Vale"
+        },
+        "season": {
+          "year": 2025,
+          "term": "fall_winter"
+        },
+        "category": "ready_to_wear",
+        "gender": "women",
+        "city": {
+          "id": 1,
+          "name": "Paris",
+          "country": "France"
+        }
+      },
+      "renditions": {
+        "thumbnail": {
+          "url": "http://127.0.0.1:8080/v1/renditions/9014861269ea9f7c94c223f0ded4ec69c4e886dcedf88cafdb05ed68ec8115cb",
+          "width": 341,
+          "height": 512,
+          "byte_size": 296,
+          "content_type": "image/svg+xml"
+        },
+        "full": {
+          "url": "http://127.0.0.1:8080/v1/renditions/2740cb282799f25b5534e95f59bae2a4324bf4ac6ee3cd1667a377c83ddba88d",
+          "width": 800,
+          "height": 1200,
+          "byte_size": 294,
+          "content_type": "image/svg+xml"
+        }
+      },
+      "liked": false,
+      "board_ids": []
+    },
+    {
+      "id": 19,
+      "position": 0,
+      "image_collection": {
+        "id": 10,
+        "kind": "runway"
+      },
+      "collection": {
+        "id": 8,
+        "designer": {
+          "id": 5,
+          "name": "Emeka Okafor"
+        },
+        "season": {
+          "year": 2025,
+          "term": "fall_winter"
+        },
+        "category": "ready_to_wear",
+        "gender": "men",
+        "city": {
+          "id": 8,
+          "name": "Lagos",
+          "country": "Nigeria"
+        }
+      },
+      "renditions": {
+        "thumbnail": {
+          "url": "http://127.0.0.1:8080/v1/renditions/413683383538d1bdcaa13d557c71f945ffa3d69a65e3d53ccbecc22d4b031509",
+          "width": 288,
+          "height": 512,
+          "byte_size": 297,
+          "content_type": "image/svg+xml"
+        },
+        "full": {
+          "url": "http://127.0.0.1:8080/v1/renditions/c9371aa1dba9bff5d826199ff871257940eb5208ce7c8f06b77c7f21b1932aa9",
+          "width": 900,
+          "height": 1600,
+          "byte_size": 295,
+          "content_type": "image/svg+xml"
+        }
+      },
+      "liked": false,
+      "board_ids": []
+    },
+    {
+      "id": 20,
+      "position": 1,
+      "image_collection": {
+        "id": 10,
+        "kind": "runway"
+      },
+      "collection": {
+        "id": 8,
+        "designer": {
+          "id": 5,
+          "name": "Emeka Okafor"
+        },
+        "season": {
+          "year": 2025,
+          "term": "fall_winter"
+        },
+        "category": "ready_to_wear",
+        "gender": "men",
+        "city": {
+          "id": 8,
+          "name": "Lagos",
+          "country": "Nigeria"
+        }
+      },
+      "renditions": {
+        "thumbnail": {
+          "url": "http://127.0.0.1:8080/v1/renditions/9b2d626576e18bff534c5c8dcf8e6f27b03bfde379670619cb482de85eb858df",
+          "width": 512,
+          "height": 341,
+          "byte_size": 297,
+          "content_type": "image/svg+xml"
+        },
+        "full": {
+          "url": "http://127.0.0.1:8080/v1/renditions/584280244632094b75bae7bcbb888cc8b15650137ff3303d93ab721786a5c7da",
+          "width": 1200,
+          "height": 800,
+          "byte_size": 295,
+          "content_type": "image/svg+xml"
+        }
+      },
+      "liked": false,
+      "board_ids": []
+    },
+    {
+      "id": 18,
+      "position": 1,
+      "image_collection": {
+        "id": 9,
+        "kind": "runway"
+      },
+      "collection": {
+        "id": 7,
+        "designer": {
+          "id": 4,
+          "name": "Delphine Marchetti"
+        },
+        "season": {
+          "year": 2026,
+          "term": "prefall"
+        },
+        "category": "ready_to_wear",
+        "gender": "women",
+        "city": {
+          "id": 3,
+          "name": "Milan",
+          "country": "Italy"
+        }
+      },
+      "renditions": {
+        "thumbnail": {
+          "url": "http://127.0.0.1:8080/v1/renditions/a254cda2914eaae796baa9f3ef0c2e5e64651305344d8a6273ff8f9eeb7799ad",
+          "width": 512,
+          "height": 288,
+          "byte_size": 297,
+          "content_type": "image/svg+xml"
+        },
+        "full": {
+          "url": "http://127.0.0.1:8080/v1/renditions/00572c2b04f47f45e2b933cbc0d86e2065257cce6cc514cec137ccc3cace01cf",
+          "width": 1600,
+          "height": 900,
+          "byte_size": 295,
+          "content_type": "image/svg+xml"
+        }
+      },
+      "liked": false,
+      "board_ids": []
+    },
+    {
+      "id": 16,
+      "position": 1,
+      "image_collection": {
+        "id": 8,
+        "kind": "runway"
+      },
+      "collection": {
+        "id": 6,
+        "designer": {
+          "id": 3,
+          "name": "Ciel Ito"
+        },
+        "season": {
+          "year": 2024,
+          "term": "fall_winter"
+        },
+        "category": "bridal",
+        "gender": "women",
+        "city": {
+          "id": 5,
+          "name": "Tokyo",
+          "country": "Japan"
+        }
+      },
+      "renditions": {
+        "thumbnail": {
+          "url": "http://127.0.0.1:8080/v1/renditions/b115d8629b3bf9fbc73e199206eb2afddc6f806483b1e6ac531ac496acde2edb",
+          "width": 341,
+          "height": 512,
+          "byte_size": 297,
+          "content_type": "image/svg+xml"
+        },
+        "full": {
+          "url": "http://127.0.0.1:8080/v1/renditions/c2815e909a14b0ce211c80856dded208a5208ffd32bdd90d7f289b1efdd2e7fe",
+          "width": 800,
+          "height": 1200,
+          "byte_size": 295,
+          "content_type": "image/svg+xml"
+        }
+      },
+      "liked": false,
+      "board_ids": []
+    },
+    {
+      "id": 17,
+      "position": 0,
+      "image_collection": {
+        "id": 9,
+        "kind": "runway"
+      },
+      "collection": {
+        "id": 7,
+        "designer": {
+          "id": 4,
+          "name": "Delphine Marchetti"
+        },
+        "season": {
+          "year": 2026,
+          "term": "prefall"
+        },
+        "category": "ready_to_wear",
+        "gender": "women",
+        "city": {
+          "id": 3,
+          "name": "Milan",
+          "country": "Italy"
+        }
+      },
+      "renditions": {
+        "thumbnail": {
+          "url": "http://127.0.0.1:8080/v1/renditions/ed0656b721d4b77f454a93ce5d27d036d28c59a23bebebbb9eb2d03e3762e90c",
+          "width": 512,
+          "height": 512,
+          "byte_size": 297,
+          "content_type": "image/svg+xml"
+        },
+        "full": {
+          "url": "http://127.0.0.1:8080/v1/renditions/daf6be6688c262817cfcd5143a1b6ab1fa1b2158fa7bf7c3b4aeec80324e317f",
+          "width": 1000,
+          "height": 1000,
+          "byte_size": 298,
+          "content_type": "image/svg+xml"
+        }
+      },
+      "liked": true,
+      "board_ids": []
+    },
+    {
+      "id": 2,
+      "position": 1,
+      "image_collection": {
+        "id": 1,
+        "kind": "runway"
+      },
+      "collection": {
+        "id": 1,
+        "designer": {
+          "id": 1,
+          "name": "Aurora Vale"
+        },
+        "season": {
+          "year": 2026,
+          "term": "spring_summer"
+        },
+        "category": "ready_to_wear",
+        "gender": "women",
+        "city": {
+          "id": 1,
+          "name": "Paris",
+          "country": "France"
+        }
+      },
+      "renditions": {
+        "thumbnail": {
+          "url": "http://127.0.0.1:8080/v1/renditions/ab28c698c3d699ed45279b2eb16bf24b49b6b3cae34dbd4059052fe041ddde73",
+          "width": 512,
+          "height": 512,
+          "byte_size": 296,
+          "content_type": "image/svg+xml"
+        },
+        "full": {
+          "url": "http://127.0.0.1:8080/v1/renditions/e8848f5bb73a99d803784af131a156a51628a819f7268e1baffe081f782a2cf6",
+          "width": 1000,
+          "height": 1000,
+          "byte_size": 297,
+          "content_type": "image/svg+xml"
+        }
+      },
+      "liked": false,
+      "board_ids": []
+    },
+    {
+      "id": 1,
+      "position": 0,
+      "image_collection": {
+        "id": 1,
+        "kind": "runway"
+      },
+      "collection": {
+        "id": 1,
+        "designer": {
+          "id": 1,
+          "name": "Aurora Vale"
+        },
+        "season": {
+          "year": 2026,
+          "term": "spring_summer"
+        },
+        "category": "ready_to_wear",
+        "gender": "women",
+        "city": {
+          "id": 1,
+          "name": "Paris",
+          "country": "France"
+        }
+      },
+      "renditions": {
+        "thumbnail": {
+          "url": "http://127.0.0.1:8080/v1/renditions/55864c55144cafcaa9885fed70b8e2ad952b0bb9489e2f41bfc9beef085a6af7",
+          "width": 341,
+          "height": 512,
+          "byte_size": 296,
+          "content_type": "image/svg+xml"
+        },
+        "full": {
+          "url": "http://127.0.0.1:8080/v1/renditions/0ea163d2aefefe83071f65ecc1540edf9a1a5a5ef8d644fcc078235fc96b90a1",
+          "width": 800,
+          "height": 1200,
+          "byte_size": 294,
+          "content_type": "image/svg+xml"
+        }
+      },
+      "liked": true,
+      "board_ids": [
+        1,
+        2
+      ]
+    },
+    {
+      "id": 15,
+      "position": 0,
+      "image_collection": {
+        "id": 8,
+        "kind": "runway"
+      },
+      "collection": {
+        "id": 6,
+        "designer": {
+          "id": 3,
+          "name": "Ciel Ito"
+        },
+        "season": {
+          "year": 2024,
+          "term": "fall_winter"
+        },
+        "category": "bridal",
+        "gender": "women",
+        "city": {
+          "id": 5,
+          "name": "Tokyo",
+          "country": "Japan"
+        }
+      },
+      "renditions": {
+        "thumbnail": {
+          "url": "http://127.0.0.1:8080/v1/renditions/7841b1c40f54165fe61f109e449081ece672ddf316fba95b84783ae6636b4cef",
+          "width": 512,
+          "height": 341,
+          "byte_size": 297,
+          "content_type": "image/svg+xml"
+        },
+        "full": {
+          "url": "http://127.0.0.1:8080/v1/renditions/bea6be356c2c5812e4c662811cd80807968589f2f641f01f6241a0f81d84b712",
+          "width": 1200,
+          "height": 800,
+          "byte_size": 295,
+          "content_type": "image/svg+xml"
+        }
+      },
+      "liked": false,
+      "board_ids": []
+    }
+  ],
+  "next_cursor": null
+}

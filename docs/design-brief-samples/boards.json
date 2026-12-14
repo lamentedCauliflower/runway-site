@@ -1,0 +1,114 @@
+{
+  "items": [
+    {
+      "id": 2,
+      "name": "Colour",
+      "save_count": 2,
+      "cover": {
+        "id": 1,
+        "position": 0,
+        "image_collection": {
+          "id": 1,
+          "kind": "runway"
+        },
+        "collection": {
+          "id": 1,
+          "designer": {
+            "id": 1,
+            "name": "Aurora Vale"
+          },
+          "season": {
+            "year": 2026,
+            "term": "spring_summer"
+          },
+          "category": "ready_to_wear",
+          "gender": "women",
+          "city": {
+            "id": 1,
+            "name": "Paris",
+            "country": "France"
+          }
+        },
+        "renditions": {
+          "thumbnail": {
+            "url": "http://127.0.0.1:8080/v1/renditions/55864c55144cafcaa9885fed70b8e2ad952b0bb9489e2f41bfc9beef085a6af7",
+            "width": 341,
+            "height": 512,
+            "byte_size": 296,
+            "content_type": "image/svg+xml"
+          },
+          "full": {
+            "url": "http://127.0.0.1:8080/v1/renditions/0ea163d2aefefe83071f65ecc1540edf9a1a5a5ef8d644fcc078235fc96b90a1",
+            "width": 800,
+            "height": 1200,
+            "byte_size": 294,
+            "content_type": "image/svg+xml"
+          }
+        },
+        "liked": true,
+        "board_ids": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": 1,
+      "name": "Tailoring",
+      "save_count": 2,
+      "cover": {
+        "id": 1,
+        "position": 0,
+        "image_collection": {
+          "id": 1,
+          "kind": "runway"
+        },
+        "collection": {
+          "id": 1,
+          "designer": {
+            "id": 1,
+            "name": "Aurora Vale"
+          },
+          "season": {
+            "year": 2026,
+            "term": "spring_summer"
+          },
+          "category": "ready_to_wear",
+          "gender": "women",
+          "city": {
+            "id": 1,
+            "name": "Paris",
+            "country": "France"
+          }
+        },
+        "renditions": {
+          "thumbnail": {
+            "url": "http://127.0.0.1:8080/v1/renditions/55864c55144cafcaa9885fed70b8e2ad952b0bb9489e2f41bfc9beef085a6af7",
+            "width": 341,
+            "height": 512,
+            "byte_size": 296,
+            "content_type": "image/svg+xml"
+          },
+          "full": {
+            "url": "http://127.0.0.1:8080/v1/renditions/0ea163d2aefefe83071f65ecc1540edf9a1a5a5ef8d644fcc078235fc96b90a1",
+            "width": 800,
+            "height": 1200,
+            "byte_size": 294,
+            "content_type": "image/svg+xml"
+          }
+        },
+        "liked": true,
+        "board_ids": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "name": "Knitwear",
+      "save_count": 0,
+      "cover": null
+    }
+  ]
+}
