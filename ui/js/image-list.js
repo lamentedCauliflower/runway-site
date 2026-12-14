@@ -1,12 +1,15 @@
 // The list of Images every list of the site uses: it pages by `next_cursor`
 // as the User nears the end, and shows the loading, the end, the empty and the
-// failure states. The Images are kept by the pager and drawn by a view (the
-// Grid; One at a time comes later), so the two stay apart.
+// failure states. The Images are kept by the list and drawn by a view (the
+// Grid or One at a time), so the two stay apart: switching views draws the same
+// loaded Images again, at the place the User was at, and loads nothing.
 
-import { createGrid } from './grid.js';
 import { h } from './dom.js';
+import { createGrid } from './grid.js';
 import { timer } from './loading.js';
+import { createOneAtATime } from './one-at-a-time.js';
 import { createPager } from './pager.js';
+import { currentView, onView, viewSwitch } from './views.js';
 import { curve, failTitle, saysOf } from './words.js';
 
 /** How far below the screen the end of the list may be before the next page loads, in pixels. */
@@ -29,18 +32,43 @@ function bigWords(title, text) {
 }
 
 /**
- * A list of Images, paged and drawn as a Grid.
+ * A list of Images, paged and drawn in the view the User chose: `node` goes on
+ * the page, and `line` (the switch between the views) in the dock.
  *
  * @param {ListOptions} options
- * @returns {HTMLElement}
+ * @returns {{ node: HTMLElement, line: HTMLElement }}
  */
 export function imageList({ load, empty, end, badLink }) {
-  const grid = createGrid();
+  /** @param {import('./views.js').View} view */
+  const make = (view) => (view === 'one' ? createOneAtATime() : createGrid());
+  let shown = currentView();
+  let grid = make(shown);
   // Every Image that came, in order: a view draws from this list, not from the Grid's DOM.
   /** @type {import('./catalogue.js').ImageItem[]} */
   const loaded = [];
   const tail = h('div', { class: 'tail', 'aria-live': 'polite' });
   const root = h('section', { class: 'images' }, [grid.node, tail]);
+
+  /** The first Image on the screen, which a switch of views keeps there. */
+  function anchor() {
+    if (!root.isConnected) return undefined;
+    return [...grid.node.children].find((child) => {
+      const { top, bottom } = child.getBoundingClientRect();
+      return bottom > 80 && top < innerHeight;
+    });
+  }
+
+  onView(root, (view) => {
+    if (view === shown) return;
+    const place = anchor()?.getAttribute('data-id');
+    shown = view;
+    const next = make(view);
+    next.add(loaded);
+    grid.node.replaceWith(next.node);
+    grid = next;
+    grid.attached();
+    if (place) grid.node.querySelector(`[data-id="${place}"]`)?.scrollIntoView({ block: 'start' });
+  });
 
   /** @param {import('./pager.js').PagerState} state */
   function showTail(state) {
@@ -102,5 +130,5 @@ export function imageList({ load, empty, end, badLink }) {
     rootMargin: `0px 0px ${NEAR}px 0px`,
   }).observe(tail);
 
-  return root;
+  return { node: root, line: viewSwitch() };
 }

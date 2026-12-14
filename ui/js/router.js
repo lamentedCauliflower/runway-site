@@ -6,6 +6,7 @@
  * @typedef {object} Page
  * @property {string} title
  * @property {HTMLElement} node
+ * @property {Node} [line] What the page puts in the dock above the places.
  */
 
 /**

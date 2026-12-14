@@ -475,9 +475,107 @@ main:has(~ #dock:not([hidden])) .door {
   }
 }
 
+/* ---------- a list of Images: One at a time ---------- */
+
+.items.one {
+  display: flex;
+  flex-direction: column;
+  gap: 16svh;
+  padding-block-start: 5svh;
+}
+html:has(.items.one) {
+  scroll-snap-type: y proximity;
+}
+
+/* Each frame's space is the full Rendition's: --r is its width over its height,
+   and the photograph fits the screen above the dock. */
+.frame {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 32px;
+  padding-inline: calc(var(--axis) - 8px);
+  scroll-margin-block-start: 5svh;
+  scroll-snap-align: start;
+
+  .pic {
+    display: block;
+    flex: none;
+    inline-size: min(64vw, calc((100svh - var(--dock-h) - 5svh - 24px) * var(--r)));
+    aspect-ratio: var(--r);
+    background: var(--unexposed) center / cover no-repeat;
+
+    &:hover {
+      background-color: var(--unexposed);
+    }
+  }
+  img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .data {
+    flex: 1 1 16rem;
+    min-inline-size: 0;
+  }
+  .data > p + p {
+    margin-block-start: 6px;
+  }
+  .marker {
+    margin-block-end: 18px;
+    font-stretch: 50%;
+    font-weight: 700;
+  }
+  .who {
+    font-size: 24px;
+    font-weight: 800;
+    font-stretch: 125%;
+    line-height: 1.1;
+  }
+  .when {
+    font-size: 17px;
+    font-weight: 700;
+  }
+}
+@media (max-width: 760px) {
+  .frame {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding-inline: 0;
+
+    .pic {
+      inline-size: 100%;
+    }
+    .data {
+      padding-inline: 6px;
+    }
+  }
+}
+
+.views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+
+  .btn[aria-pressed="true"] {
+    color: var(--card);
+    background: var(--ink);
+  }
+}
+
 /* A photograph comes up out of the dark as it arrives. */
 img.in {
   animation: expose 0.6s ease-out;
+}
+/* A full photograph comes up over its own thumbnail instead, so it never goes dark. */
+.frame img.in {
+  animation-name: develop;
+}
+@keyframes develop {
+  from {
+    opacity: 0;
+  }
 }
 @keyframes expose {
   from {
@@ -515,6 +613,18 @@ img.in {
 
   .s {
     font-variant-numeric: tabular-nums;
+  }
+}
+/* One at a time: the count sits on the thumbnail's corner while the full Rendition comes. */
+.frame > .timer {
+  position: absolute;
+  inset: 0 auto auto calc(var(--axis) - 8px);
+  padding: 4px 10px;
+  background: var(--card);
+}
+@media (max-width: 760px) {
+  .frame > .timer {
+    inset-inline-start: 0;
   }
 }
 .fail {

@@ -106,6 +106,10 @@ export function createGrid() {
       if (width) place(from);
       else relayout();
     },
+    /** Lays the Images out now that the Grid is on the page, so they can be scrolled to at once. */
+    attached() {
+      relayout();
+    },
     /** Takes every Image out. */
     clear() {
       placed.length = 0;

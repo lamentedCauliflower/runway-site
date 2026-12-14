@@ -45,7 +45,8 @@ export function feedPage({ url }) {
     title: 'Feed',
     node: h('div', { class: 'page feed' }, [
       h('h1', { class: 'sr', tabindex: '-1' }, ['The Feed']),
-      list,
+      list.node,
     ]),
+    line: list.line,
   };
 }

@@ -2,7 +2,7 @@
 
 import { asApiError, setUnauthorizedHandler } from './api.js';
 import { must } from './dom.js';
-import { hush, markPlace, onSignOut, showDock } from './frame.js';
+import { hush, markPlace, onSignOut, setLine, showDock } from './frame.js';
 import { coming } from './pages/coming.js';
 import { feedPage } from './pages/feed.js';
 import { notFound } from './pages/not-found.js';
@@ -87,6 +87,7 @@ async function draw() {
   main.replaceChildren(page.node);
   document.title = `${page.title} · ${SITE}`;
   hush();
+  setLine(page.line ?? null);
   showDock(currentUser()?.display_name ?? null);
   markPlace(url.pathname);
   scrollTo(0, 0);
