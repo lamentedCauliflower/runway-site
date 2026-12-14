@@ -28,7 +28,7 @@ addRoute('/account', coming('Your account'));
 /** The sign-in address that brings the User back to where they are. */
 function signInUrl() {
   const back = location.pathname + location.search + location.hash;
-  return back === '/' ? '/sign-in' : `/sign-in?${new URLSearchParams({ next: back })}`;
+  return `/sign-in?${new URLSearchParams({ next: back })}`;
 }
 
 /**

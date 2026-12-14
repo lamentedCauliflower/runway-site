@@ -64,7 +64,7 @@ To design against real photographs, opt in to runway's Worker crawling firstVIEW
 
 `devenv up` then runs `runway-worker` with `RUNWAY_STORAGE_BUDGET=2GB` and skips the `runway:sample-catalogue` task, so the catalogue fills from firstVIEW instead. The Worker keeps its queues in Postgres, so a restart carries on where it stopped; `devenv down` stops it cleanly. Remove `.devenv/state/` while the stack is stopped for a fresh catalogue.
 
-`devenv test` starts no Worker and runs no crawl task, with or without the opt-in, so it never reaches firstVIEW.
+`devenv test` starts no Worker and runs no crawl task, with or without the opt-in, so it never reaches firstVIEW. It always runs the `runway:sample-catalogue` task, opted in or not, because the browser suite needs the sample Images; only `devenv up` skips it when the crawl is opted in.
 
 ### The manual check
 

@@ -33,11 +33,13 @@ const SVG = 'http://www.w3.org/2000/svg';
  *
  * @param {string} tag
  * @param {Record<string, string>} [attributes]
+ * @param {(Node | string)[]} [children]
  * @returns {SVGElement}
  */
-export function svg(tag, attributes = {}) {
+export function svg(tag, attributes = {}, children = []) {
   const element = document.createElementNS(SVG, tag);
   for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+  element.append(...children);
   return element;
 }
 

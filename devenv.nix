@@ -28,6 +28,10 @@ let
   adminPort = config.processes."runway-api".ports.admin.value;
   sitePort = config.processes.site.ports.http.value;
 
+  # Whether the sample catalogue loads: unless the crawl is opted in, and
+  # always under `devenv test`, which starts no Worker.
+  loadSampleCatalogue = !config.runway.crawlFirstView || config.devenv.isTesting;
+
   # Mailpit's ports, as devenv allocated them: the first free one from its
   # defaults, which is not the default when something else holds it.
   mailpitSmtpPort = config.processes.mailpit.ports.smtp.value;
@@ -138,9 +142,9 @@ in
       PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
     };
 
-    # Nothing crawls firstVIEW unless opted in. `devenv test` starts
-    # `runway-api`, the sample catalogue and the site, which the browser suite
-    # drives, but no Worker.
+    # Nothing crawls firstVIEW unless opted in, and never under `devenv test`,
+    # which starts `runway-api`, the sample catalogue and the site, which the
+    # browser suite drives, but no Worker.
     processes = {
       "runway-api" = {
         exec = "exec ${lib.getExe' runway "runway-api"}";
@@ -190,10 +194,10 @@ in
           "devenv:processes:postgres"
           "devenv:processes:mailpit"
         ]
-        ++ lib.optional (!config.runway.crawlFirstView) "runway:sample-catalogue";
+        ++ lib.optional loadSampleCatalogue "runway:sample-catalogue";
       };
     }
-    // lib.optionalAttrs config.runway.crawlFirstView {
+    // lib.optionalAttrs (config.runway.crawlFirstView && !config.devenv.isTesting) {
       "runway-worker" = {
         exec = "exec ${lib.getExe' runway "runway-worker"}";
         env = {
@@ -208,9 +212,10 @@ in
     };
 
     # The loader runs once per start and does nothing when the sample Source is
-    # already there. `#40`'s VM test runs the same flake app. It is skipped when
-    # the crawl is opted in.
-    tasks = lib.optionalAttrs (!config.runway.crawlFirstView) {
+    # already there. `#40`'s VM test runs the same flake app. `devenv up` skips
+    # it when the crawl is opted in; `devenv test` always runs it, because the
+    # browser suite needs the sample Images and no Worker runs under it.
+    tasks = lib.optionalAttrs loadSampleCatalogue {
       "runway:sample-catalogue" = {
         exec = "DATABASE_URL=\"$RUNWAY_DATABASE_URL\" ./scripts/sample-catalogue.sh";
         after = [ "devenv:processes:runway-api" ];

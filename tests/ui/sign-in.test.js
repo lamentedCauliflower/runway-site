@@ -66,6 +66,19 @@ test.describe('sign-in', () => {
     await expect(dock(page).getByRole('link', { name: user.displayName })).toBeVisible();
   });
 
+  test('a signed-out visit to the Feed carries next too, and signing in returns to it', async ({
+    page,
+    request,
+  }) => {
+    const user = await newUser(request);
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/sign-in\?next=%2F$/);
+
+    await signInThroughForm(page, user);
+    await expect(page).toHaveURL(/\/$/);
+    await expect(dock(page).getByRole('link', { name: user.displayName })).toBeVisible();
+  });
+
   for (const next of ['//evil.example', 'https://evil.example/', '/\\evil.example']) {
     test(`an unsafe next (${next}) goes to the Feed`, async ({ page, request }) => {
       const user = await newUser(request);
