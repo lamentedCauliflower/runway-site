@@ -20,6 +20,7 @@ rustPlatform.buildRustPackage {
       ./data
       ./migrations
       ./src
+      ./ui
     ];
   };
 

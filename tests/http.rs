@@ -1,7 +1,7 @@
 //! The walking skeleton's HTTP seam: the `OpenAPI` document and the account
 //! paths are public, every other `/api` path is 401 with a JSON error, and paths
-//! outside `/api` are not the backend's. Also the start-up settings and
-//! migrations.
+//! outside `/api` fall through to the UI, which `tests/ui.rs` owns. Also the
+//! start-up settings and migrations.
 
 mod harness;
 
@@ -67,21 +67,6 @@ async fn any_other_api_path_answers_401_with_a_json_error() {
         );
         let body: Value = response.json().await.expect("a JSON error body");
         assert_eq!(body["error"]["code"], "unauthorized", "{method} {path}");
-    }
-}
-
-#[tokio::test]
-async fn a_path_outside_api_is_not_served_by_the_backend() {
-    let env = fresh_env().await;
-    let api = Api::start(&env).await;
-
-    for path in ["/", "/feed", "/apiary"] {
-        let response = client()
-            .get(api.url(path))
-            .send()
-            .await
-            .expect("a request outside /api");
-        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
     }
 }
 

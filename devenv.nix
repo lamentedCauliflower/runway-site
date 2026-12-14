@@ -109,7 +109,7 @@ in
       # The base ports; each process below overrides these with the port devenv
       # allocated to it.
       RUNWAY_SITE_LISTEN = "127.0.0.1:${toString sitePortBase}";
-      RUNWAY_SITE_PUBLIC_URL = "http://127.0.0.1:${toString sitePortBase}";
+      RUNWAY_SITE_PUBLIC_URL = "http://localhost:${toString sitePortBase}";
       RUNWAY_SITE_CATALOGUE_URL = "http://127.0.0.1:${toString apiPortBase}";
       RUNWAY_SITE_CATALOGUE_KEY_FILE = "${devCredentials}/client-key.runway-site.0";
       RUNWAY_SITE_SMTP_HOST = lib.head mailpitSmtp;
@@ -149,7 +149,7 @@ in
           ports.http.allocate = sitePortBase;
           env = {
             RUNWAY_SITE_LISTEN = "127.0.0.1:${toString sitePort}";
-            RUNWAY_SITE_PUBLIC_URL = "http://127.0.0.1:${toString sitePort}";
+            RUNWAY_SITE_PUBLIC_URL = "http://localhost:${toString sitePort}";
             RUNWAY_SITE_CATALOGUE_URL = "http://127.0.0.1:${toString apiPort}";
             # A dev database on a slow disk can answer the Feed in seconds.
             RUNWAY_SITE_CATALOGUE_TIMEOUT_MS = "30000";

@@ -157,6 +157,13 @@ pkgs.testers.runNixOSTest {
         "curl -fsS %s/api/openapi.json | grep -q openapi" % SITE
     )
 
+    # The UI is in the packaged binary: the root and a mail link open its
+    # placeholder, and an unknown deep link opens the same page.
+    for path in ["/", "/verify-email", "/designers/1"]:
+        html = machine.succeed("curl -fsS %s%s" % (SITE, path))
+        assert "The UI is coming." in html, "%s did not answer the UI" % path
+    machine.succeed("curl -fsS %s/style.css | grep -q 'font-family'" % SITE)
+
     # 1. Sign up; the site answers at once and mails the verification link.
     call(
         "POST",
