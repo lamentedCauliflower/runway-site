@@ -12,6 +12,8 @@ import { asApiError } from './api.js';
  */
 
 /**
+ * A pager that asks for pages by `next_cursor` and reports each page and its own state.
+ *
  * @template T
  * @param {object} options
  * @param {(cursor: string | undefined) => Promise<{ items: T[], next_cursor: string | null }>} options.load

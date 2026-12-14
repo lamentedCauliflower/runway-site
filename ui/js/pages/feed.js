@@ -19,6 +19,8 @@ const PARAMETERS = [
 ];
 
 /**
+ * The Feed page: the Grid of every Image, filtered and ordered as the address says.
+ *
  * @param {import('../router.js').Context} context
  * @returns {import('../router.js').Page}
  */

@@ -6,6 +6,8 @@ import { h } from './dom.js';
 const GIVE_UP_MS = 120_000;
 
 /**
+ * The loading line: a label and the seconds counted since it was made.
+ *
  * @param {string} [label]
  * @returns {HTMLElement}
  */

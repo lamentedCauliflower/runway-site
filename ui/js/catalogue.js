@@ -84,7 +84,7 @@ function isImage(value) {
   if (!isRecord(value) || typeof value.id !== 'number' || typeof value.position !== 'number')
     return false;
   const { image_collection: ic, collection, renditions } = value;
-  if (!isRecord(ic) || typeof ic.kind !== 'string') return false;
+  if (!isRecord(ic) || typeof ic.id !== 'number' || typeof ic.kind !== 'string') return false;
   if (!isRecord(collection) || typeof collection.id !== 'number') return false;
   const { designer, season } = collection;
   return (

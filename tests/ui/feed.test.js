@@ -234,6 +234,20 @@ test.describe('the Feed', () => {
     await expect(page.locator('.shot')).toHaveCount(10);
   });
 
+  test('an answer whose Image has no Image Collection id is not drawn as a Feed', async ({
+    page,
+  }) => {
+    await page.route(/\/api\/images(\?|$)/, async (route) => {
+      const real = await route.fetch();
+      const body = await real.json();
+      for (const item of body.items) delete item.image_collection.id;
+      return route.fulfill({ json: body });
+    });
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect(page.locator('.shot')).toHaveCount(0);
+  });
+
   test('a link the site cannot read says so and offers the Feed without it', async ({ page }) => {
     await page.goto('/?designer=not-a-number');
     await expect(page.getByText('This link is wrong')).toBeVisible();
