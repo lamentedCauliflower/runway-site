@@ -3,3 +3,6 @@
 devenv.local.nix
 devenv.local.yaml
 /result
+/.playwright-modules
+/test-results
+/playwright-report

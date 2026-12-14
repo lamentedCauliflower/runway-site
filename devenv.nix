@@ -34,13 +34,17 @@ let
   # The site's Declared Client and its key: fixed, documented dev values
   # (runway's ADR 0013), not secrets, so the store may hold them.
   devClientKey = "cnVud2F5LXNpdGUtZGV2LWtleS0wMTIzNDU2Nzg5YWI";
+  # The dev Admin, which the browser tests use to Hide an Image: a fixed value,
+  # not a secret, as runway's own devenv declares it.
+  devAdminPassword = "runway-dev-password";
   devDeclared = (pkgs.formats.json { }).generate "runway-declared-dev.json" {
-    admins = { };
+    admins.dev.passwordCredential = "admin-password.dev";
     clients.runway-site.keyCredentials = [ "client-key.runway-site.0" ];
   };
   devCredentials = pkgs.runCommand "runway-dev-credentials" { } ''
     mkdir -p $out
     printf '%s' ${lib.escapeShellArg devClientKey} > $out/client-key.runway-site.0
+    printf '%s' ${lib.escapeShellArg devAdminPassword} > $out/admin-password.dev
   '';
 
   inherit (pkgs)
@@ -59,10 +63,22 @@ in
       deadnix
       nixfmt
       pkgs.awscli2
+      pkgs.biome
+      pkgs.curl
+      pkgs.playwright-test
       pkgs.postgresql_18
       pkgs.sqlx-cli
+      pkgs.typescript
       statix
     ];
+
+    # The UI's toolchain comes from nixpkgs: no package.json, no node_modules.
+    # `playwright-test` and its browsers are the same version, and the browser
+    # suite runs Firefox only (the session cookie is `__Host-` and `Secure`).
+    # `tsconfig.json` reads Playwright's types through the link made below.
+    enterShell = ''
+      ln -sfn ${pkgs.playwright-test}/lib/node_modules .playwright-modules
+    '';
 
     services = {
       postgres = {
@@ -115,12 +131,16 @@ in
       RUNWAY_SITE_SMTP_HOST = lib.head mailpitSmtp;
       RUNWAY_SITE_SMTP_PORT = lib.last mailpitSmtp;
       RUNWAY_SITE_SMTP_TLS = "none";
+
+      PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
+      PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
     };
 
-    # Nothing crawls firstVIEW unless opted in. No process runs under
-    # `devenv test`, which starts the services only.
+    # Nothing crawls firstVIEW unless opted in. `devenv test` starts
+    # `runway-api`, the sample catalogue and the site, which the browser suite
+    # drives, but no Worker.
     processes =
-      lib.optionalAttrs (!config.devenv.isTesting) {
+      {
         "runway-api" = {
           exec = "exec ${lib.getExe' runway "runway-api"}";
           ports.api.allocate = apiPortBase;
@@ -153,6 +173,12 @@ in
             RUNWAY_SITE_CATALOGUE_URL = "http://127.0.0.1:${toString apiPort}";
             # A dev database on a slow disk can answer the Feed in seconds.
             RUNWAY_SITE_CATALOGUE_TIMEOUT_MS = "30000";
+          }
+          // lib.optionalAttrs config.devenv.isTesting {
+            # The browser suite signs in far more than 20 times a minute from
+            # one address. The per-address limits stay, so each test has an
+            # address of its own and the 429 test repeats one.
+            RUNWAY_SITE_RATE_LIMIT_IP_REQUESTS = "100000";
           };
           after = [
             "devenv:processes:postgres"
@@ -161,7 +187,7 @@ in
           ++ lib.optional (!config.runway.crawlFirstView) "runway:sample-catalogue";
         };
       }
-      // lib.optionalAttrs (config.runway.crawlFirstView && !config.devenv.isTesting) {
+      // lib.optionalAttrs config.runway.crawlFirstView {
         "runway-worker" = {
           exec = "exec ${lib.getExe' runway "runway-worker"}";
           env = {
@@ -178,7 +204,7 @@ in
     # The loader runs once per start and does nothing when the sample Source is
     # already there. `#40`'s VM test runs the same flake app. It is skipped when
     # the crawl is opted in.
-    tasks = lib.optionalAttrs (!config.devenv.isTesting && !config.runway.crawlFirstView) {
+    tasks = lib.optionalAttrs (!config.runway.crawlFirstView) {
       "runway:sample-catalogue" = {
         exec = "DATABASE_URL=\"$RUNWAY_DATABASE_URL\" ./scripts/sample-catalogue.sh";
         after = [ "devenv:processes:runway-api" ];
@@ -197,6 +223,19 @@ in
       statix check .
       deadnix --fail .
       nix flake check
+
+      tsc --noEmit
+      biome ci --error-on-warnings
+
+      # The site compiles in its process, which `cargo test` above already
+      # built, so it is up soon; wait for it before the browser suite.
+      curl --silent --show-error --fail --retry 120 --retry-delay 2 --retry-all-errors \
+        --output /dev/null "http://127.0.0.1:${toString sitePort}/api/openapi.json"
+      export RUNWAY_SITE_TEST_URL="http://localhost:${toString sitePort}"
+      export RUNWAY_ADMIN_TEST_URL="http://127.0.0.1:${toString adminPort}"
+      export MAILPIT_TEST_URL="http://${config.services.mailpit.uiListenAddress}"
+      export RUNWAY_ADMIN_TEST_PASSWORD=${lib.escapeShellArg devAdminPassword}
+      playwright test
     '';
   };
 }

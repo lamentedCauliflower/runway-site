@@ -1,19 +1,332 @@
-:root {
-  color-scheme: light dark;
-  font-family: system-ui, sans-serif;
+/* Anybody, by Etcetera Type Co, under the SIL Open Font License (fonts/OFL.txt).
+   Its width axis runs from 50% to 150%: statements are set at the widest, look
+   numbers at the narrowest. */
+@font-face {
+  font-family: Anybody;
+  src: url(/fonts/anybody-latin.woff2) format("woff2");
+  font-weight: 100 900;
+  font-stretch: 50% 150%;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: Anybody;
+  src: url(/fonts/anybody-latin-ext.woff2) format("woff2");
+  font-weight: 100 900;
+  font-stretch: 50% 150%;
+  font-display: swap;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308,
+    U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
 }
 
+:root {
+  /* The palette is the prototype's, from Bomb Rush Cyberfunk's key art: a dull
+     teal ground, green-black ink, acid yellow for what only the User sees, and
+     red for errors alone. */
+  --card: #6a9a9b;
+  --ink: #081513;
+  --you: #e7dd08;
+  --heat: #b63828;
+  --unexposed: #354e48;
+  --field: #dbd7c6;
+  --lit: #fdf8f0;
+  /* The line every block of words hangs from, 6% in. */
+  --axis: max(14px, 6vw);
+  --dock-h: 120px;
+  color-scheme: light;
+  background: var(--card);
+  color: var(--ink);
+  font:
+    500 15px / 1.4 Anybody,
+    system-ui,
+    sans-serif;
+  font-stretch: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+
+* {
+  box-sizing: border-box;
+}
 body {
   margin: 0;
+  min-height: 100svh;
+}
+main:focus {
+  outline: none;
+}
+p {
+  margin: 0;
+}
+a {
+  color: inherit;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+a:hover {
+  background: var(--ink);
+  color: var(--card);
+  text-decoration: none;
+}
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px var(--lit);
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-main {
-  max-width: 40rem;
-  margin: 4rem auto;
-  padding: 0 1rem;
+/* ---------- controls ---------- */
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.btn {
+  display: inline-block;
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.2;
+  padding: 8px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.btn:hover {
+  background: var(--ink);
+  color: var(--card);
+}
+.btn.go {
+  background: var(--ink);
+  color: var(--lit);
+}
+.btn.go:hover {
+  text-decoration: underline;
+}
+.btn:disabled {
+  cursor: progress;
+  opacity: 0.55;
+}
+.quiet {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-weight: 700;
+  text-decoration: underline dotted;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+.quiet:hover {
+  background: var(--ink);
+  color: var(--card);
+}
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+label {
+  display: block;
+  font-weight: 700;
+  margin: 16px 0 5px;
+}
+input:not([type="checkbox"]) {
+  font: inherit;
+  font-size: 16px;
+  width: 100%;
+  max-width: 28rem;
+  padding: 9px 11px;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--field);
+  color: var(--ink);
+}
+.show {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.show label {
+  margin: 0;
+  font-size: 13px;
+}
+.show input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+.msg {
+  margin-top: 12px;
+  font-weight: 700;
+  max-width: 34rem;
+}
+.msg:empty {
+  display: none;
+}
+.err {
+  background: var(--heat);
+  color: var(--lit);
+  padding: 8px 12px;
+}
+.resend {
+  margin-top: 6px;
+}
+.resend .acts {
+  flex-direction: column;
+  align-items: flex-start;
 }
 
-h1 {
-  font-size: 2rem;
-  margin: 0 0 1rem;
+/* ---------- words alone: the arc and what hangs under it ---------- */
+
+.curve {
+  margin: 0;
+  font: inherit;
+}
+.curve svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 58svh;
+  overflow: visible;
+}
+.curve text {
+  font-family: Anybody, sans-serif;
+  font-weight: 800;
+  font-stretch: 150%;
+  fill: var(--ink);
+}
+.curve:focus {
+  outline: none;
+}
+.door {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 8svh;
+}
+#dock:not([hidden]) ~ * .door,
+main:has(~ #dock:not([hidden])) .door {
+  padding-bottom: calc(var(--dock-h) + 40px);
+}
+.door .low {
+  padding: 0 var(--axis);
+  max-width: calc(32rem + var(--axis));
+}
+.door .low > * + * {
+  margin-top: 12px;
+}
+.lead {
+  font-size: 19px;
+  font-weight: 700;
+}
+.links {
+  font-weight: 700;
+  margin-top: 22px;
+}
+
+/* ---------- the dock ---------- */
+
+#dock {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  z-index: 5;
+  max-width: min(100%, 62rem);
+  background: var(--card);
+  border: solid var(--ink);
+  border-width: 2px 2px 0 0;
+  padding: 12px 18px 12px var(--axis);
+}
+#dock[hidden] {
+  display: none;
+}
+#dock .line:empty,
+#dock .status:empty {
+  display: none;
+}
+#dock .line {
+  margin-bottom: 12px;
+}
+/* A message sits on top of the dock as a slip, so the dock keeps its height. */
+#dock .status {
+  position: absolute;
+  left: 0;
+  right: -2px;
+  bottom: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px 9px var(--axis);
+  background: var(--ink);
+  color: var(--lit);
+  font-weight: 700;
+}
+#dock .status .btn {
+  color: var(--lit);
+  border-color: var(--lit);
+}
+#dock .status .btn:hover {
+  background: var(--lit);
+  color: var(--ink);
+}
+.places {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  font-weight: 800;
+  font-size: 15px;
+}
+.places a {
+  text-decoration: none;
+  padding: 2px 0;
+}
+.places a[aria-current] {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 4px;
+}
+.places .yours {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  background: var(--you);
+  padding: 2px 10px;
+}
+.places .yours a:hover {
+  background: var(--ink);
+  color: var(--you);
+}
+
+@media (max-width: 700px) {
+  #dock {
+    right: 0;
+    max-width: none;
+    border-width: 2px 0 0;
+    padding: 10px 12px;
+  }
+  .places {
+    gap: 4px 12px;
+    font-size: 14px;
+  }
 }
