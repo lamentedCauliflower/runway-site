@@ -174,13 +174,12 @@ test.describe('sign-up and verifying the address', () => {
       await page.getByLabel('Your name').fill(account.displayName);
       await page.getByLabel('Password', { exact: true }).fill(account.password);
       await page.getByRole('button', { name: 'Sign up' }).click();
-      if (
-        await page
-          .getByRole('alert')
-          .filter({ hasText: /Wait \d+/ })
-          .count()
-      )
-        break;
+      // The form is accepted until the limit; each acceptance replaces the page.
+      const answer = page
+        .getByRole('heading', { name: 'Check your mail' })
+        .or(page.getByRole('alert').filter({ hasText: /Wait \d+/ }));
+      await expect(answer).toBeVisible();
+      if (await page.getByRole('alert').count()) break;
       await page.goto('/sign-up');
     }
     await expect(page.getByRole('alert')).toContainText(/Wait \d+ (seconds?|minutes?)/);
