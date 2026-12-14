@@ -28,19 +28,31 @@ let
   adminPort = config.processes."runway-api".ports.admin.value;
   sitePort = config.processes.site.ports.http.value;
 
-  # Mailpit's SMTP address, as its service declares it.
-  mailpitSmtp = lib.splitString ":" config.services.mailpit.smtpListenAddress;
+  # Whether the sample catalogue loads: unless the crawl is opted in, and
+  # always under `devenv test`, which starts no Worker.
+  loadSampleCatalogue = !config.runway.crawlFirstView || config.devenv.isTesting;
+
+  # Mailpit's ports, as devenv allocated them: the first free one from its
+  # defaults, which is not the default when something else holds it.
+  mailpitSmtpPort = config.processes.mailpit.ports.smtp.value;
+  # The host it listens on, as the service declares it.
+  mailpitSmtpHost = lib.head (lib.splitString ":" config.services.mailpit.smtpListenAddress);
+  mailpitUiPort = config.processes.mailpit.ports.ui.value;
 
   # The site's Declared Client and its key: fixed, documented dev values
   # (runway's ADR 0013), not secrets, so the store may hold them.
   devClientKey = "cnVud2F5LXNpdGUtZGV2LWtleS0wMTIzNDU2Nzg5YWI";
+  # The dev Admin, which the browser tests use to Hide an Image: a fixed value,
+  # not a secret, as runway's own devenv declares it.
+  devAdminPassword = "runway-dev-password";
   devDeclared = (pkgs.formats.json { }).generate "runway-declared-dev.json" {
-    admins = { };
+    admins.dev.passwordCredential = "admin-password.dev";
     clients.runway-site.keyCredentials = [ "client-key.runway-site.0" ];
   };
   devCredentials = pkgs.runCommand "runway-dev-credentials" { } ''
     mkdir -p $out
     printf '%s' ${lib.escapeShellArg devClientKey} > $out/client-key.runway-site.0
+    printf '%s' ${lib.escapeShellArg devAdminPassword} > $out/admin-password.dev
   '';
 
   inherit (pkgs)
@@ -59,10 +71,22 @@ in
       deadnix
       nixfmt
       pkgs.awscli2
+      pkgs.biome
+      pkgs.curl
+      pkgs.playwright-test
       pkgs.postgresql_18
       pkgs.sqlx-cli
+      pkgs.typescript
       statix
     ];
+
+    # The UI's toolchain comes from nixpkgs: no package.json, no node_modules.
+    # `playwright-test` and its browsers are the same version, and the browser
+    # suite runs Firefox only (the session cookie is `__Host-` and `Secure`).
+    # `tsconfig.json` reads Playwright's types through the link made below.
+    enterShell = ''
+      ln -sfn ${pkgs.playwright-test}/lib/node_modules .playwright-modules
+    '';
 
     services = {
       postgres = {
@@ -112,73 +136,88 @@ in
       RUNWAY_SITE_PUBLIC_URL = "http://localhost:${toString sitePortBase}";
       RUNWAY_SITE_CATALOGUE_URL = "http://127.0.0.1:${toString apiPortBase}";
       RUNWAY_SITE_CATALOGUE_KEY_FILE = "${devCredentials}/client-key.runway-site.0";
-      RUNWAY_SITE_SMTP_HOST = lib.head mailpitSmtp;
-      RUNWAY_SITE_SMTP_PORT = lib.last mailpitSmtp;
+      RUNWAY_SITE_SMTP_HOST = mailpitSmtpHost;
+      RUNWAY_SITE_SMTP_PORT = toString mailpitSmtpPort;
       RUNWAY_SITE_SMTP_TLS = "none";
+
+      PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
+      PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
     };
 
-    # Nothing crawls firstVIEW unless opted in. No process runs under
-    # `devenv test`, which starts the services only.
-    processes =
-      lib.optionalAttrs (!config.devenv.isTesting) {
-        "runway-api" = {
-          exec = "exec ${lib.getExe' runway "runway-api"}";
-          ports.api.allocate = apiPortBase;
-          ports.admin.allocate = adminPortBase;
-          env = {
-            DATABASE_URL = runwayDatabaseUrl;
-            RUNWAY_API_LISTEN = "127.0.0.1:${toString apiPort}";
-            RUNWAY_ADMIN_LISTEN = "127.0.0.1:${toString adminPort}";
-            RUNWAY_API_PUBLIC_URL = "http://127.0.0.1:${toString apiPort}";
-            RUNWAY_API_DECLARED_FILE = "${devDeclared}";
-            CREDENTIALS_DIRECTORY = "${devCredentials}";
-          };
-          after = [
-            "devenv:processes:postgres"
-            "devenv:processes:rustfs"
-          ];
-          ready.http.get = {
-            host = "127.0.0.1";
-            port = apiPort;
-            path = "/v1/openapi.json";
-          };
+    # Nothing crawls firstVIEW unless opted in, and never under `devenv test`,
+    # which starts `runway-api`, the sample catalogue and the site, which the
+    # browser suite drives, but no Worker.
+    processes = {
+      "runway-api" = {
+        exec = "exec ${lib.getExe' runway "runway-api"}";
+        ports.api.allocate = apiPortBase;
+        ports.admin.allocate = adminPortBase;
+        env = {
+          DATABASE_URL = runwayDatabaseUrl;
+          RUNWAY_API_LISTEN = "127.0.0.1:${toString apiPort}";
+          RUNWAY_ADMIN_LISTEN = "127.0.0.1:${toString adminPort}";
+          RUNWAY_API_PUBLIC_URL = "http://127.0.0.1:${toString apiPort}";
+          RUNWAY_API_DECLARED_FILE = "${devDeclared}";
+          CREDENTIALS_DIRECTORY = "${devCredentials}";
         };
-
-        site = {
-          exec = "exec cargo run --bin runway-site";
-          ports.http.allocate = sitePortBase;
-          env = {
-            RUNWAY_SITE_LISTEN = "127.0.0.1:${toString sitePort}";
-            RUNWAY_SITE_PUBLIC_URL = "http://localhost:${toString sitePort}";
-            RUNWAY_SITE_CATALOGUE_URL = "http://127.0.0.1:${toString apiPort}";
-            # A dev database on a slow disk can answer the Feed in seconds.
-            RUNWAY_SITE_CATALOGUE_TIMEOUT_MS = "30000";
-          };
-          after = [
-            "devenv:processes:postgres"
-            "devenv:processes:mailpit"
-          ]
-          ++ lib.optional (!config.runway.crawlFirstView) "runway:sample-catalogue";
-        };
-      }
-      // lib.optionalAttrs (config.runway.crawlFirstView && !config.devenv.isTesting) {
-        "runway-worker" = {
-          exec = "exec ${lib.getExe' runway "runway-worker"}";
-          env = {
-            DATABASE_URL = runwayDatabaseUrl;
-            RUNWAY_STORAGE_BUDGET = "2GB";
-          };
-          after = [
-            "devenv:processes:postgres"
-            "devenv:processes:rustfs"
-          ];
+        after = [
+          "devenv:processes:postgres"
+          "devenv:processes:rustfs"
+        ];
+        ready.http.get = {
+          host = "127.0.0.1";
+          port = apiPort;
+          path = "/v1/openapi.json";
         };
       };
 
+      site = {
+        exec = "exec cargo run --bin runway-site";
+        ports.http.allocate = sitePortBase;
+        env = {
+          RUNWAY_SITE_LISTEN = "127.0.0.1:${toString sitePort}";
+          RUNWAY_SITE_PUBLIC_URL = "http://localhost:${toString sitePort}";
+          RUNWAY_SITE_CATALOGUE_URL = "http://127.0.0.1:${toString apiPort}";
+          # A dev database on a slow disk can answer the Feed in seconds.
+          RUNWAY_SITE_CATALOGUE_TIMEOUT_MS = "30000";
+        }
+        // lib.optionalAttrs config.devenv.isTesting {
+          # The browser suite signs in far more than 20 times a minute from
+          # one address. The per-address limits stay, so each test has an
+          # address of its own and the 429 test repeats one.
+          RUNWAY_SITE_RATE_LIMIT_IP_REQUESTS = "100000";
+          # A debug build hashes slowly, and every test signs up and in: cheap
+          # Argon2 costs keep the suite fast. Nothing here is a real password.
+          RUNWAY_SITE_ARGON2_MEMORY_KIB = "8192";
+          RUNWAY_SITE_ARGON2_ITERATIONS = "1";
+          RUNWAY_SITE_ARGON2_PARALLELISM = "1";
+        };
+        after = [
+          "devenv:processes:postgres"
+          "devenv:processes:mailpit"
+        ]
+        ++ lib.optional loadSampleCatalogue "runway:sample-catalogue";
+      };
+    }
+    // lib.optionalAttrs (config.runway.crawlFirstView && !config.devenv.isTesting) {
+      "runway-worker" = {
+        exec = "exec ${lib.getExe' runway "runway-worker"}";
+        env = {
+          DATABASE_URL = runwayDatabaseUrl;
+          RUNWAY_STORAGE_BUDGET = "2GB";
+        };
+        after = [
+          "devenv:processes:postgres"
+          "devenv:processes:rustfs"
+        ];
+      };
+    };
+
     # The loader runs once per start and does nothing when the sample Source is
-    # already there. `#40`'s VM test runs the same flake app. It is skipped when
-    # the crawl is opted in.
-    tasks = lib.optionalAttrs (!config.devenv.isTesting && !config.runway.crawlFirstView) {
+    # already there. `#40`'s VM test runs the same flake app. `devenv up` skips
+    # it when the crawl is opted in; `devenv test` always runs it, because the
+    # browser suite needs the sample Images and no Worker runs under it.
+    tasks = lib.optionalAttrs loadSampleCatalogue {
       "runway:sample-catalogue" = {
         exec = "DATABASE_URL=\"$RUNWAY_DATABASE_URL\" ./scripts/sample-catalogue.sh";
         after = [ "devenv:processes:runway-api" ];
@@ -191,6 +230,20 @@ in
       cargo clippy --all-targets --all-features
       RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
       cargo test --all-features
+
+      tsc --noEmit
+      biome ci --error-on-warnings
+
+      # The site compiles in its process, which `cargo test` above already
+      # built, so it is up soon; wait for it before the browser suite.
+      curl --silent --show-error --fail --retry 120 --retry-delay 2 --retry-all-errors \
+        --output /dev/null "http://127.0.0.1:${toString sitePort}/api/openapi.json"
+      export RUNWAY_SITE_TEST_URL="http://localhost:${toString sitePort}"
+      export RUNWAY_ADMIN_TEST_URL="http://127.0.0.1:${toString adminPort}"
+      export MAILPIT_TEST_URL="http://127.0.0.1:${toString mailpitUiPort}"
+      export RUNWAY_ADMIN_TEST_PASSWORD=${lib.escapeShellArg devAdminPassword}
+      playwright test
+
       nix run .#schema-test
       RUNWAY_MIGRATIONS=${lib.escapeShellArg runwayMigrations} nix run .#sample-catalogue-test
       nix fmt -- --ci

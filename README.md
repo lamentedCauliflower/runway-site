@@ -4,7 +4,7 @@ Pinterest-like site for fashion designers on the runway catalogue: Users, Likes 
 
 This repository is the site's backend: a JSON API under `/api` and the UI at `/`, both served by the one binary, with its Postgres schema, a NixOS module and a devenv stack. Nobody builds a separate frontend server. Its words (User, Verified, Disabled, Like, Board, Save, Feed, and runway's Designer, Collection, Season, Image, Rendition, Client) are those of [GLOSSARY.md](GLOSSARY.md).
 
-Contents: [developing](#developing-with-devenv), [settings](#settings), [deploying beside runway](#deploying-beside-runway), [the API](#the-api), [the password blocklist](#the-password-blocklist), [testing the schema](#testing-the-schema) and [adding a test](#adding-a-test).
+Contents: [developing](#developing-with-devenv), [testing the UI](#testing-the-ui), [settings](#settings), [deploying beside runway](#deploying-beside-runway), [the API](#the-api), [the password blocklist](#the-password-blocklist), [testing the schema](#testing-the-schema) and [adding a test](#adding-a-test).
 
 ## Developing with devenv
 
@@ -64,11 +64,11 @@ To design against real photographs, opt in to runway's Worker crawling firstVIEW
 
 `devenv up` then runs `runway-worker` with `RUNWAY_STORAGE_BUDGET=2GB` and skips the `runway:sample-catalogue` task, so the catalogue fills from firstVIEW instead. The Worker keeps its queues in Postgres, so a restart carries on where it stopped; `devenv down` stops it cleanly. Remove `.devenv/state/` while the stack is stopped for a fresh catalogue.
 
-`devenv test` starts no Worker and runs no crawl task, with or without the opt-in, so it never reaches firstVIEW.
+`devenv test` starts no Worker and runs no crawl task, with or without the opt-in, so it never reaches firstVIEW. It always runs the `runway:sample-catalogue` task, opted in or not, because the browser suite needs the sample Images; only `devenv up` skips it when the crawl is opted in.
 
 ### The manual check
 
-With the stack up, sign up, read the verification mail in Mailpit, verify, sign in, and the Feed lists the sample Images with Rendition URLs that load in a browser. Open `http://localhost:8082` in Firefox (the port `devenv up` printed, if 8082 was taken): the UI is a placeholder page until the real one lands, so the API steps below do the rest.
+With the stack up, sign up, read the verification mail in Mailpit, verify, sign in, and the Feed lists the sample Images with Rendition URLs that load in a browser. Open `http://localhost:8082` in Firefox (the port `devenv up` printed, if 8082 was taken): the UI has sign-in, the site's frame and a place for each page still to come; the API steps below do the rest.
 
 ```sh
 curl -sS -X POST http://localhost:8082/api/sign-up -H 'content-type: application/json' \
@@ -84,7 +84,39 @@ The API's paths and bodies are in the site's OpenAPI description at `http://loca
 
 The devenv shell exports the settings that point the site at the stack: `RUNWAY_SITE_DATABASE_URL`, `RUNWAY_SITE_LISTEN` (`127.0.0.1:8082`) and `RUNWAY_SITE_PUBLIC_URL` (`http://localhost:8082`), `RUNWAY_SITE_CATALOGUE_URL` (`http://127.0.0.1:8080`), `RUNWAY_SITE_CATALOGUE_KEY_FILE` (the dev key above, which is not a secret), and `RUNWAY_SITE_SMTP_HOST`, `RUNWAY_SITE_SMTP_PORT` and `RUNWAY_SITE_SMTP_TLS` (Mailpit, no TLS). The `site` process also sets `RUNWAY_SITE_CATALOGUE_TIMEOUT_MS=30000`, because a dev database on a slow disk can answer the Feed in seconds. Every other setting keeps its default from [Settings](#settings). Each process takes the first free port from 8080, 8081 or 8082, so its port differs when one is taken.
 
-`devenv test` starts Postgres, RustFS and Mailpit, but no `runway-api`, no Worker and no `site`, and runs in order: `cargo fmt --check`, `cargo clippy --all-targets --all-features`, `cargo doc --no-deps` (warnings denied), `cargo test --all-features`, `nix run .#schema-test`, `nix run .#sample-catalogue-test`, `nix fmt -- --ci`, `statix check .`, `deadnix --fail .` and `nix flake check`.
+`devenv test` starts Postgres, RustFS and Mailpit, `runway-api`, the sample catalogue and the `site` (with its per-IP rate limit raised to 100000, so the browser suite does not meet a 429), but no Worker, and runs in order: `cargo fmt --check`, `cargo clippy --all-targets --all-features`, `cargo doc --no-deps` (warnings denied), `cargo test --all-features`, `tsc --noEmit`, `biome ci --error-on-warnings`, the Playwright suite (Firefox only) against that stack, `nix run .#schema-test`, `nix run .#sample-catalogue-test`, `nix fmt -- --ci`, `statix check .`, `deadnix --fail .` and `nix flake check`. See [Testing the UI](#testing-the-ui).
+
+
+### Testing the UI
+
+The checks are `tsc --noEmit` (JSDoc types, `allowJs` and `checkJs`), `biome ci --error-on-warnings` and the Playwright suite in `tests/ui/`, and `devenv test` runs all three. The toolchain is from nixpkgs (`typescript`, `biome`, `playwright-test` with the matching `playwright-driver.browsers`), so there is no `package.json` and no `node_modules`; `enterShell` links `.playwright-modules` (git ignores it) to Playwright's modules so `tsc` can type the tests too. Run them by hand in the devenv shell:
+
+```sh
+devenv shell -- tsc --noEmit
+devenv shell -- biome ci --error-on-warnings
+devenv up -d    # the suite needs the stack; add the rate limit below to devenv.local.nix first
+devenv shell -- playwright test
+```
+
+The suite runs in Firefox only, against the real stack: runway-api, the sample catalogue, Mailpit and the site. It reads the site's address from `RUNWAY_SITE_TEST_URL` (default `http://localhost:8082`), and `devenv test` sets it with `RUNWAY_ADMIN_TEST_URL`, `MAILPIT_TEST_URL` and `RUNWAY_ADMIN_TEST_PASSWORD`. Under `devenv up` the site keeps the default limit of 20 requests a minute to each account endpoint from one IP, which the suite exceeds; to run it there, put this in `devenv.local.nix`. The Argon2 costs are cheap because the debug build hashes in about 5 s with the defaults, and every test signs up and signs in, which would outrun Playwright's timeouts:
+
+```nix
+{ ... }:
+{
+  processes.site.env = {
+    RUNWAY_SITE_RATE_LIMIT_IP_REQUESTS = "100000";
+    RUNWAY_SITE_ARGON2_MEMORY_KIB = "8192";
+    RUNWAY_SITE_ARGON2_ITERATIONS = "1";
+    RUNWAY_SITE_ARGON2_PARALLELISM = "1";
+  };
+}
+```
+
+`tests/ui/support.js` is what tests share:
+
+- `newUser(request, { verified, disabled })` signs a User up with an address of their own, reads the verification mail from Mailpit's HTTP API and verifies; `verified: false` stops before that, and `disabled: true` runs `runway-site disable-user`.
+- `tokenFromMail(request, email, n)` is the token in the link of the n-th mail to an address.
+- `setImageHidden(request, imageId, hidden)` Hides or unhides an Image through runway's Admin Console API, signing in as the dev Admin that `devenv.nix` declares to `runway-api`. The Image is Hidden for every test while it is, so a test that Hides one must put it back.
 
 ## Settings
 

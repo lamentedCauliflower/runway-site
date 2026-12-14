@@ -1,0 +1,104 @@
+// The UI's entry: the routes, and what happens when the address changes.
+
+import { asApiError, setUnauthorizedHandler } from './api.js';
+import { must } from './dom.js';
+import { hush, markPlace, onSignOut, showDock } from './frame.js';
+import { coming } from './pages/coming.js';
+import { notFound } from './pages/not-found.js';
+import { setNotice, signInPage } from './pages/sign-in.js';
+import { addRoute, isOpen, navigate, resolve, safeNext, start } from './router.js';
+import { currentUser, refreshSession, setUser, signOut } from './session.js';
+import { failure } from './words.js';
+
+const SITE = 'runway';
+const main = must('#page');
+
+// The account pages need no sign-in. The pages behind the places come later.
+addRoute('/sign-in', signInPage, { open: true });
+addRoute('/sign-up', coming('Make an account'), { open: true });
+addRoute('/verify-email', coming('Verify your address'), { open: true });
+addRoute('/reset-password', coming('Forgotten password'), { open: true });
+addRoute('/confirm-email', coming('Confirm your address'));
+addRoute('/', coming('The Feed'));
+addRoute('/designers', coming('Designers'));
+addRoute('/likes', coming('Likes'));
+addRoute('/boards', coming('Boards'));
+addRoute('/account', coming('Your account'));
+
+/** The sign-in address that brings the User back to where they are. */
+function signInUrl() {
+  const back = location.pathname + location.search + location.hash;
+  return `/sign-in?${new URLSearchParams({ next: back })}`;
+}
+
+/**
+ * @param {boolean} ended Whether the User was signed in until now.
+ */
+function sendToSignIn(ended) {
+  setUser(null);
+  if (ended) setNotice('Your session ended. Sign in again.');
+  navigate(signInUrl(), { replace: true });
+}
+
+setUnauthorizedHandler(() => {
+  if (!isOpen(location.pathname)) sendToSignIn(currentUser() !== null);
+});
+
+// `signOut` never throws: the User is signed out here whichever way it went.
+onSignOut(() => {
+  signOut()
+    .then(() => navigate('/sign-in'))
+    .catch((error) => {
+      console.error(error);
+      main.replaceChildren(failure(asApiError(error), render).node);
+    });
+});
+
+let latest = 0;
+let first = true;
+
+async function draw() {
+  const mine = ++latest;
+  const url = new URL(location.href);
+  const moved = !first;
+  first = false;
+
+  /** @type {import('./router.js').Page} */
+  let page;
+  const was = currentUser() !== null;
+  try {
+    const user = await refreshSession();
+    if (mine !== latest) return;
+    if (!user && !isOpen(url.pathname)) return sendToSignIn(was);
+    if (user && url.pathname === '/sign-in') {
+      return navigate(safeNext(url.searchParams.get('next')), { replace: true });
+    }
+    const found = resolve(url.pathname);
+    page = found ? await found.route.page({ url, match: found.match }) : notFound();
+  } catch (error) {
+    if (mine !== latest) return;
+    page = failure(asApiError(error), render);
+  }
+  if (mine !== latest) return;
+
+  main.replaceChildren(page.node);
+  document.title = `${page.title} · ${SITE}`;
+  hush();
+  showDock(currentUser()?.display_name ?? null);
+  markPlace(url.pathname);
+  scrollTo(0, 0);
+  if (moved)
+    /** @type {HTMLElement} */ (page.node.querySelector('h1') ?? main).focus({
+      preventScroll: true,
+    });
+}
+
+/** Draws the page for the address. Whatever goes wrong shows as the page's failure. */
+function render() {
+  draw().catch((error) => {
+    console.error(error);
+    main.replaceChildren(failure(asApiError(error), render).node);
+  });
+}
+
+start(render);
