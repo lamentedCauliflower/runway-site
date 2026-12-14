@@ -41,3 +41,11 @@ _Avoid_: pin, bookmark, add
 **Feed**:
 The endless list of visible Images the site opens on, narrowed by filters, in the order the User picks: shuffled, the default, a fresh random order each time the Feed is opened; or newest first.
 _Avoid_: timeline, stream, gallery, explore, home
+
+**Grid**:
+One of the two views of a list of Images: an endless masonry grid of thumbnails, each at its own aspect ratio.
+_Avoid_: masonry, wall, gallery, tiles
+
+**One at a time**:
+The other view of a list of Images: one full-size Image after another.
+_Avoid_: feed view, carousel, slideshow, lightbox, single view
