@@ -318,6 +318,12 @@ pub struct FeedQuery {
     pub gender: Option<String>,
     /// A City's id, as `/api/cities` lists it.
     pub city: Option<String>,
+    /// A Season's year, as `/api/seasons` lists it; alone, every Season of
+    /// that year.
+    pub season_year: Option<String>,
+    /// A Season's term, such as `spring_summer`, as `/api/seasons` lists it;
+    /// alone, that term in every year.
+    pub season_term: Option<String>,
     /// An Image Collection's kind, such as `runway`; `all` for every kind.
     pub kind: Option<String>,
 }
@@ -524,6 +530,8 @@ fn feed_failed(err: CatalogueError) -> Response {
         ("category" = Option<String>, Query, description = "The Category, such as `ready_to_wear`."),
         ("gender" = Option<String>, Query, description = "The Gender: `women` or `men`."),
         ("city" = Option<i64>, Query, description = "A City's id, as /api/cities lists it."),
+        ("season_year" = Option<i16>, Query, description = "A Season's year, as /api/seasons lists it; alone, every Season of that year. With season_term, one Season."),
+        ("season_term" = Option<String>, Query, description = "A Season's term, such as `spring_summer`, as /api/seasons lists it; alone, that term in every year. With season_year, one Season."),
         ("kind" = Option<String>, Query, description = "The Image Collection's kind, such as `runway`; `all` for every kind. `runway` when absent."),
     ),
     responses(
@@ -587,6 +595,8 @@ pub async fn images(
         ("category", non_empty(query.category)),
         ("gender", non_empty(query.gender)),
         ("city", city.map(|id| id.to_string())),
+        ("season_year", non_empty(query.season_year)),
+        ("season_term", non_empty(query.season_term)),
     ] {
         if let Some(value) = value {
             params.push((name, value));

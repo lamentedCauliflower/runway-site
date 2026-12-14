@@ -132,6 +132,96 @@ async fn every_filter_is_forwarded_and_kind_defaults_to_runway() {
 }
 
 #[tokio::test]
+async fn the_season_filter_is_forwarded_alone_and_together() {
+    let env = fresh_env().await;
+    let catalogue = FakeCatalogue::start().await;
+    let api = api_with_catalogue(&env, &catalogue).await;
+    let user = signed_in_user(&api).await;
+
+    feed(
+        &user,
+        &api,
+        "?season_year=2026&season_term=spring_summer",
+    )
+    .await;
+    let forwarded = params(&catalogue.requests()[0]);
+    assert_eq!(
+        forwarded.get("season_year").map(String::as_str),
+        Some("2026"),
+        "both together narrow to one Season"
+    );
+    assert_eq!(
+        forwarded.get("season_term").map(String::as_str),
+        Some("spring_summer")
+    );
+    assert_eq!(catalogue.requests()[0].param("order"), Some("shuffle"));
+
+    feed(&user, &api, "?order=shuffle&season_year=2025").await;
+    assert_eq!(
+        catalogue.requests()[1].param("season_year"),
+        Some("2025"),
+        "the year alone is a whole year"
+    );
+    assert_eq!(catalogue.requests()[1].param("season_term"), None);
+
+    feed(&user, &api, "?order=newest&season_term=cruise").await;
+    assert_eq!(
+        catalogue.requests()[2].param("season_term"),
+        Some("cruise"),
+        "the term alone spans every year"
+    );
+    assert_eq!(catalogue.requests()[2].param("season_year"), None);
+    assert_eq!(catalogue.requests()[2].param("order"), Some("newest"));
+}
+
+#[tokio::test]
+async fn a_follow_up_page_keeps_the_season_filter() {
+    let env = fresh_env().await;
+    let catalogue = FakeCatalogue::start().await;
+    let api = api_with_catalogue(&env, &catalogue).await;
+    let user = signed_in_user(&api).await;
+
+    for order in ["shuffle", "newest"] {
+        let query = format!("?order={order}&season_year=2026&season_term=fall_winter");
+        let first = feed(&user, &api, &query).await;
+        let cursor = first["next_cursor"].as_str().expect("a next cursor");
+        feed(&user, &api, &format!("{query}&cursor={cursor}")).await;
+    }
+
+    let requests = catalogue.requests();
+    assert_eq!(requests.len(), 4);
+    for follow in [&requests[1], &requests[3]] {
+        assert_eq!(
+            follow.param("cursor"),
+            Some("upstream-page-2"),
+            "the follow-up forwards the Catalogue API's cursor"
+        );
+        assert_eq!(follow.param("season_year"), Some("2026"));
+        assert_eq!(follow.param("season_term"), Some("fall_winter"));
+    }
+    assert_eq!(requests[1].param("order"), Some("shuffle"));
+    assert_eq!(requests[3].param("order"), Some("newest"));
+}
+
+#[tokio::test]
+async fn an_absent_or_empty_season_filter_is_not_sent() {
+    let env = fresh_env().await;
+    let catalogue = FakeCatalogue::start().await;
+    let api = api_with_catalogue(&env, &catalogue).await;
+    let user = signed_in_user(&api).await;
+
+    feed(&user, &api, "").await;
+    let forwarded = params(&catalogue.requests()[0]);
+    assert_eq!(forwarded.get("season_year"), None, "absent stays absent");
+    assert_eq!(forwarded.get("season_term"), None, "absent stays absent");
+
+    feed(&user, &api, "?season_year=&season_term=").await;
+    let forwarded = params(&catalogue.requests()[1]);
+    assert_eq!(forwarded.get("season_year"), None, "an empty year is absent");
+    assert_eq!(forwarded.get("season_term"), None, "an empty term is absent");
+}
+
+#[tokio::test]
 async fn images_carry_the_users_marks_and_not_another_users() {
     let env = fresh_env().await;
     let catalogue = FakeCatalogue::start().await;
@@ -214,7 +304,13 @@ async fn a_filter_the_catalogue_refuses_is_400_invalid_filter() {
     let user = signed_in_user(&api).await;
 
     catalogue.refuse();
-    for query in ["?category=foo", "?gender=x", "?kind=foo"] {
+    for query in [
+        "?category=foo",
+        "?gender=x",
+        "?kind=foo",
+        "?season_year=abc",
+        "?season_term=autumn",
+    ] {
         let response = user
             .client
             .get(api.url(&format!("/api/images{query}")))
@@ -382,6 +478,22 @@ async fn the_openapi_description_names_the_feed_and_the_marks() {
         refusal.contains("catalogue"),
         "the 400 covers a filter the catalogue refuses: {refusal}"
     );
+    let parameters = document["paths"]["/api/images"]["get"]["parameters"]
+        .as_array()
+        .expect("the Feed's parameters");
+    for name in ["season_year", "season_term"] {
+        let parameter = parameters
+            .iter()
+            .find(|parameter| parameter["name"] == name)
+            .unwrap_or_else(|| panic!("{name} is a Feed parameter"));
+        let description = parameter["description"]
+            .as_str()
+            .expect("the parameter's description");
+        assert!(
+            description.contains("/api/seasons"),
+            "{name} says the values come from /api/seasons: {description}"
+        );
+    }
     assert!(document["paths"]["/api/cities"].is_object());
     let image = &document["components"]["schemas"]["ImageItem"]["properties"];
     assert!(image["liked"].is_object());
