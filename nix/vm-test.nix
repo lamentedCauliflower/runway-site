@@ -162,8 +162,9 @@ pkgs.testers.runNixOSTest {
     for path in ["/", "/verify-email", "/designers/1"]:
         html = machine.succeed("curl -fsS %s%s" % (SITE, path))
         assert 'src="/js/main.js"' in html, "%s did not answer the UI" % path
-    machine.succeed("curl -fsS %s/js/main.js | grep -q import" % SITE)
-    machine.succeed("curl -fsS %s/style.css | grep -q 'font-family'" % SITE)
+    # Read the whole body: `grep -q` closing the pipe early makes curl fail.
+    assert "import" in machine.succeed("curl -fsS %s/js/main.js" % SITE)
+    assert "font-family" in machine.succeed("curl -fsS %s/style.css" % SITE)
 
     # The UI's responses carry the CSP, with the catalogue's origin for images.
     csp = (
