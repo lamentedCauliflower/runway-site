@@ -2,7 +2,7 @@
 
 Pinterest-like site for fashion designers on the runway catalogue: Users, Likes and Boards
 
-This repository is the site's backend: a JSON API under `/api`, with its Postgres schema, a NixOS module and a devenv stack. Its words (User, Verified, Disabled, Like, Board, Save, Feed, and runway's Designer, Collection, Season, Image, Rendition, Client) are those of [GLOSSARY.md](GLOSSARY.md).
+This repository is the site's backend: a JSON API under `/api` and the UI at `/`, both served by the one binary, with its Postgres schema, a NixOS module and a devenv stack. Nobody builds a separate frontend server. Its words (User, Verified, Disabled, Like, Board, Save, Feed, and runway's Designer, Collection, Season, Image, Rendition, Client) are those of [GLOSSARY.md](GLOSSARY.md).
 
 Contents: [developing](#developing-with-devenv), [settings](#settings), [deploying beside runway](#deploying-beside-runway), [the API](#the-api), [the password blocklist](#the-password-blocklist), [testing the schema](#testing-the-schema) and [adding a test](#adding-a-test).
 
@@ -17,7 +17,7 @@ Contents: [developing](#developing-with-devenv), [settings](#settings), [deployi
 - **Mailpit** on `127.0.0.1:8025`, with SMTP on `127.0.0.1:1025`. Every mail the site sends is caught there and nothing leaves the machine.
 - **`runway-api`** from runway's flake on `127.0.0.1:8080` (the Catalogue API) and `127.0.0.1:8081` (the Admin Console). It applies runway's migrations and creates the bucket at start. It is declared one Client, `runway-site`, whose fixed, documented dev key is `cnVud2F5LXNpdGUtZGV2LWtleS0wMTIzNDU2Nzg5YWI` (runway's ADR 0013); the site reads it from `RUNWAY_SITE_CATALOGUE_KEY_FILE`.
 - **The sample catalogue**, once, before the site starts, unless the crawl below is opted in: see below.
-- **`runway-site`** on `127.0.0.1:8082`, with its public URL set to match.
+- **`runway-site`** on `127.0.0.1:8082`, serving the UI and the API, with its public URL set to `http://localhost:8082`: see [the UI and the browser](#the-ui-and-the-browser).
 
 By default no runway Worker runs, and nothing reaches firstVIEW.
 
@@ -26,6 +26,18 @@ devenv up       # or `devenv up -d` in the background, then `devenv down`
 ```
 
 The data lives in `.devenv/state/`, so it survives a restart; remove that directory, with the stack stopped, for a fresh start. There is no Docker.
+
+### The UI and the browser
+
+The UI lives in `ui/`: plain HTML, CSS and JavaScript modules, with no build step ([ADR 0005](docs/adr/0005-ui-is-plain-javascript-modules-served-from-the-binary.md)). The backend serves it at `/`, beside the API under `/api`, from one origin. A release build has `ui/` built into the binary; a debug build, which `devenv up` runs, reads it from disk on each request, so a reload shows an edit without recompiling.
+
+`devenv up` serves the UI and the API at `http://localhost:<port>`, the first free port from 8082 (`8082` unless it is taken), and the links in the mail in Mailpit point there. Open that exact address in **Firefox**, and develop and test in Firefox. The session cookie is `Secure` and `__Host-` prefixed, and over `http` only Firefox keeps it on `localhost`:
+
+- **Firefox** accepts `Secure` and `__Host-` cookies on `http://localhost`.
+- **Chromium** rejects `__Host-` cookies there ([crbug 40202941](https://issues.chromium.org/issues/40202941)), so sign-in does not stick.
+- **Safari** rejects `Secure` cookies on `http`.
+
+Do not open `http://127.0.0.1:<port>` instead. The site's public URL is `localhost`, and [the CSRF guard](#sign-in-the-cookie-and-the-csrf-rules) checks a request's `Origin` against it, so an unsafe request from `127.0.0.1` is refused with 403 `cross_site_request`.
 
 ### The sample catalogue
 
@@ -56,20 +68,21 @@ To design against real photographs, opt in to runway's Worker crawling firstVIEW
 
 ### The manual check
 
-With the stack up, sign up, read the verification mail in Mailpit, verify, sign in, and the Feed lists the sample Images with Rendition URLs that load in a browser:
+With the stack up, sign up, read the verification mail in Mailpit, verify, sign in, and the Feed lists the sample Images with Rendition URLs that load in a browser. Open `http://localhost:8082` in Firefox (the port `devenv up` printed, if 8082 was taken): the UI is a placeholder page until the real one lands, so the API steps below do the rest.
 
 ```sh
-curl -sS -X POST http://127.0.0.1:8082/api/sign-up -H 'content-type: application/json' \
+curl -sS -X POST http://localhost:8082/api/sign-up -H 'content-type: application/json' \
   -d '{"email":"designer@example.com","display_name":"Designer","password":"a long enough password"}'
-# open http://127.0.0.1:8025, follow the verification link's token to POST /api/verify-email,
+# open http://127.0.0.1:8025 (Mailpit); the verification link points at http://localhost:8082/verify-email#token=…
+# open that link in Firefox, or take its token and POST it to /api/verify-email,
 # then POST /api/sign-in, and GET /api/images with the session cookie.
 ```
 
-The API's paths and bodies are in the site's OpenAPI description at `http://127.0.0.1:8082/api/openapi.json`; [the API](#the-api) below says what a frontend must follow.
+The API's paths and bodies are in the site's OpenAPI description at `http://localhost:8082/api/openapi.json`; [the API](#the-api) below says what a frontend must follow.
 
 ### Dev values and `devenv test`
 
-The devenv shell exports the settings that point the site at the stack: `RUNWAY_SITE_DATABASE_URL`, `RUNWAY_SITE_LISTEN` and `RUNWAY_SITE_PUBLIC_URL` (`127.0.0.1:8082`), `RUNWAY_SITE_CATALOGUE_URL` (`http://127.0.0.1:8080`), `RUNWAY_SITE_CATALOGUE_KEY_FILE` (the dev key above, which is not a secret), and `RUNWAY_SITE_SMTP_HOST`, `RUNWAY_SITE_SMTP_PORT` and `RUNWAY_SITE_SMTP_TLS` (Mailpit, no TLS). The `site` process also sets `RUNWAY_SITE_CATALOGUE_TIMEOUT_MS=30000`, because a dev database on a slow disk can answer the Feed in seconds. Every other setting keeps its default from [Settings](#settings). Each process takes the first free port from 8080, 8081 or 8082, so its port differs when one is taken.
+The devenv shell exports the settings that point the site at the stack: `RUNWAY_SITE_DATABASE_URL`, `RUNWAY_SITE_LISTEN` (`127.0.0.1:8082`) and `RUNWAY_SITE_PUBLIC_URL` (`http://localhost:8082`), `RUNWAY_SITE_CATALOGUE_URL` (`http://127.0.0.1:8080`), `RUNWAY_SITE_CATALOGUE_KEY_FILE` (the dev key above, which is not a secret), and `RUNWAY_SITE_SMTP_HOST`, `RUNWAY_SITE_SMTP_PORT` and `RUNWAY_SITE_SMTP_TLS` (Mailpit, no TLS). The `site` process also sets `RUNWAY_SITE_CATALOGUE_TIMEOUT_MS=30000`, because a dev database on a slow disk can answer the Feed in seconds. Every other setting keeps its default from [Settings](#settings). Each process takes the first free port from 8080, 8081 or 8082, so its port differs when one is taken.
 
 `devenv test` starts Postgres, RustFS and Mailpit, but no `runway-api`, no Worker and no `site`, and runs in order: `cargo fmt --check`, `cargo clippy --all-targets --all-features`, `cargo doc --no-deps` (warnings denied), `cargo test --all-features`, `nix run .#schema-test`, `nix run .#sample-catalogue-test`, `nix fmt -- --ci`, `statix check .`, `deadnix --fail .` and `nix flake check`.
 
@@ -190,7 +203,9 @@ The module never puts a secret in the Nix store. `catalogue.keyFile`, `smtp.pass
 
 ### The reverse proxy
 
-The service speaks plain HTTP on loopback. A reverse proxy on the host terminates TLS; the module does not set one up. The session cookie is `Secure`, so a browser signs in over `https` only. Serve the frontend and the API from one origin, the one `publicUrl` names: send `/api` to `127.0.0.1:8082` and the rest to the frontend, because the backend answers 404 outside `/api`.
+The service speaks plain HTTP on loopback. A reverse proxy on the host terminates TLS; the module does not set one up. The session cookie is `Secure`, so a browser signs in over `https` only. The backend serves the UI at `/` and the API under `/api` from one origin, the one `publicUrl` names, so send every request to `127.0.0.1:8082`, the port the module sets: one upstream, no separate frontend and no split by path.
+
+When the catalogue is reached on loopback, as the module's default `catalogue.url` is, set `catalogue.renditionOrigin` to runway's public origin, such as `https://catalogue.example.com`: runway's Rendition URLs use its public URL, and otherwise the UI's Content-Security-Policy blocks every image. See the `RUNWAY_SITE_RENDITION_ORIGIN` row in [Settings](#settings).
 
 The site limits requests by client IP, so the proxy must set `X-Forwarded-For`, and the site believes it only when the connection comes from an address in `trustedProxies`, loopback by default, which suits a proxy on the host. It takes the right-most entry, the one the trusted proxy appended, so a client cannot choose its own address by sending the header. A proxy on another machine must be added to `trustedProxies`; until then every request counts as the proxy's, and one client can exhaust the limits for all.
 
