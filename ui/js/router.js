@@ -66,14 +66,18 @@ export function isOpen(pathname) {
 }
 
 /**
- * The address to go to after sign-in: `next` when it is a path of this site
- * (starts with `/`, not `//` and not `/\`), otherwise the Feed.
+ * The address to go to after sign-in: `next` when it is a path of this site,
+ * otherwise the Feed. A path starts with `/`, not `//` and not `/\`, and once
+ * parsed (which drops tabs and newlines and reads `\` as `/`) it still names
+ * this site's origin.
  *
  * @param {string | null | undefined} next
  */
 export function safeNext(next) {
   if (!next?.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return '/';
-  return next;
+  const url = new URL(next, location.origin);
+  if (url.origin !== location.origin) return '/';
+  return url.pathname + url.search + url.hash;
 }
 
 /**
@@ -102,7 +106,12 @@ export function start(render) {
     const target = event.target instanceof Element ? event.target.closest('a') : null;
     if (!target || target.target || target.hasAttribute('download')) return;
     const url = new URL(target.href, location.href);
-    if (url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
+    if (
+      url.origin !== location.origin ||
+      url.pathname === '/api' ||
+      url.pathname.startsWith('/api/')
+    )
+      return;
     event.preventDefault();
     navigate(url.pathname + url.search + url.hash);
   });

@@ -79,7 +79,13 @@ test.describe('sign-in', () => {
     await expect(dock(page).getByRole('link', { name: user.displayName })).toBeVisible();
   });
 
-  for (const next of ['//evil.example', 'https://evil.example/', '/\\evil.example']) {
+  for (const next of [
+    '//evil.example',
+    'https://evil.example/',
+    '/\\evil.example',
+    '/\t/evil.example',
+    '/\n/evil.example',
+  ]) {
     test(`an unsafe next (${next}) goes to the Feed`, async ({ page, request }) => {
       const user = await newUser(request);
       await page.goto(`/sign-in?next=${encodeURIComponent(next)}`);
@@ -88,6 +94,37 @@ test.describe('sign-in', () => {
       await expect(page).toHaveURL((url) => url.pathname === '/' && url.search === '');
     });
   }
+
+  test('Show reveals the password and then offers to hide it', async ({ page }) => {
+    await page.goto('/sign-in');
+    const password = page.getByLabel('Password', { exact: true });
+    await expect(password).toHaveAttribute('type', 'password');
+
+    await page.getByRole('button', { name: 'Show' }).click();
+    await expect(password).toHaveAttribute('type', 'text');
+    await expect(page.getByRole('button', { name: 'Show' })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Hide' }).click();
+    await expect(password).toHaveAttribute('type', 'password');
+    await expect(page.getByRole('button', { name: 'Show' })).toBeVisible();
+  });
+
+  test('a link to the API is left to the browser, not shown as not found', async ({ page }) => {
+    await page.goto('/sign-in');
+    await page.evaluate(() => {
+      const link = document.createElement('a');
+      link.href = '/api';
+      link.textContent = 'the api';
+      document.body.append(link);
+    });
+    const answered = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === '/api',
+    );
+    await page.getByRole('link', { name: 'the api' }).click();
+    await answered;
+    await expect(page).toHaveURL(/\/api$/);
+    await expect(page.getByRole('heading', { name: /not found/i })).toHaveCount(0);
+  });
 
   test('a keyboard alone signs in', async ({ page, request }) => {
     const user = await newUser(request);

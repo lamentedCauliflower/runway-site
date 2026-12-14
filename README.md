@@ -98,10 +98,18 @@ devenv up -d    # the suite needs the stack; add the rate limit below to devenv.
 devenv shell -- playwright test
 ```
 
-The suite runs in Firefox only, against the real stack: runway-api, the sample catalogue, Mailpit and the site. It reads the site's address from `RUNWAY_SITE_TEST_URL` (default `http://localhost:8082`), and `devenv test` sets it with `RUNWAY_ADMIN_TEST_URL`, `MAILPIT_TEST_URL` and `RUNWAY_ADMIN_TEST_PASSWORD`. Under `devenv up` the site keeps the default limit of 20 requests a minute to each account endpoint from one IP, which the suite exceeds; to run it there, put this in `devenv.local.nix`:
+The suite runs in Firefox only, against the real stack: runway-api, the sample catalogue, Mailpit and the site. It reads the site's address from `RUNWAY_SITE_TEST_URL` (default `http://localhost:8082`), and `devenv test` sets it with `RUNWAY_ADMIN_TEST_URL`, `MAILPIT_TEST_URL` and `RUNWAY_ADMIN_TEST_PASSWORD`. Under `devenv up` the site keeps the default limit of 20 requests a minute to each account endpoint from one IP, which the suite exceeds; to run it there, put this in `devenv.local.nix`. The Argon2 costs are cheap because the debug build hashes in about 5 s with the defaults, and every test signs up and signs in, which would outrun Playwright's timeouts:
 
 ```nix
-{ ... }: { processes.site.env.RUNWAY_SITE_RATE_LIMIT_IP_REQUESTS = "100000"; }
+{ ... }:
+{
+  processes.site.env = {
+    RUNWAY_SITE_RATE_LIMIT_IP_REQUESTS = "100000";
+    RUNWAY_SITE_ARGON2_MEMORY_KIB = "8192";
+    RUNWAY_SITE_ARGON2_ITERATIONS = "1";
+    RUNWAY_SITE_ARGON2_PARALLELISM = "1";
+  };
+}
 ```
 
 `tests/ui/support.js` is what tests share:

@@ -1,6 +1,6 @@
 // The UI's entry: the routes, and what happens when the address changes.
 
-import { ApiError, setUnauthorizedHandler } from './api.js';
+import { asApiError, setUnauthorizedHandler } from './api.js';
 import { must } from './dom.js';
 import { hush, markPlace, onSignOut, showDock } from './frame.js';
 import { coming } from './pages/coming.js';
@@ -44,15 +44,15 @@ setUnauthorizedHandler(() => {
   if (!isOpen(location.pathname)) sendToSignIn(currentUser() !== null);
 });
 
-onSignOut(async () => {
-  await signOut();
-  navigate('/sign-in');
+// `signOut` never throws: the User is signed out here whichever way it went.
+onSignOut(() => {
+  signOut().then(() => navigate('/sign-in'));
 });
 
 let latest = 0;
 let first = true;
 
-async function render() {
+async function draw() {
   const mine = ++latest;
   const url = new URL(location.href);
   const moved = !first;
@@ -71,9 +71,8 @@ async function render() {
     const found = resolve(url.pathname);
     page = found ? await found.route.page({ url, match: found.match }) : notFound();
   } catch (error) {
-    if (!(error instanceof ApiError)) throw error;
     if (mine !== latest) return;
-    page = failure(error, render);
+    page = failure(asApiError(error), render);
   }
   if (mine !== latest) return;
 
@@ -87,6 +86,14 @@ async function render() {
     /** @type {HTMLElement} */ (page.node.querySelector('h1') ?? main).focus({
       preventScroll: true,
     });
+}
+
+/** Draws the page for the address. Whatever goes wrong shows as the page's failure. */
+function render() {
+  draw().catch((error) => {
+    console.error(error);
+    main.replaceChildren(failure(asApiError(error), render).node);
+  });
 }
 
 start(render);

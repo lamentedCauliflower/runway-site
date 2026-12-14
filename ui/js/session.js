@@ -1,6 +1,6 @@
 // Who is signed in. The cookie is HttpOnly, so the only way to know is to ask.
 
-import { api } from './api.js';
+import { ApiError, api, isRecord } from './api.js';
 
 /**
  * @typedef {object} User
@@ -8,13 +8,35 @@ import { api } from './api.js';
  * @property {string} display_name
  */
 
+/**
+ * Checks that what the API sent is a User, so nothing else is kept as one.
+ *
+ * @param {unknown} data
+ * @returns {User}
+ * @throws {ApiError} When it is not.
+ */
+function asUser(data) {
+  if (isRecord(data) && typeof data.email === 'string' && typeof data.display_name === 'string') {
+    return { email: data.email, display_name: data.display_name };
+  }
+  throw new ApiError({
+    status: 200,
+    code: 'internal',
+    message: 'the site answered with something that is not a User',
+  });
+}
+
 /** @type {User | null} */
 let user = null;
 
 /** The signed-in User, as the last call to the API found them. */
 export const currentUser = () => user;
 
-/** @param {User | null} next */
+/**
+ * Sets the signed-in User, or `null` for nobody.
+ *
+ * @param {User | null} next
+ */
 export function setUser(next) {
   user = next;
 }
@@ -23,13 +45,13 @@ export function setUser(next) {
  * Asks the API who is signed in, and remembers the answer. A 401 means nobody.
  *
  * @returns {Promise<User | null>}
- * @throws {import('./api.js').ApiError} When the site does not answer, or fails.
+ * @throws {ApiError} When the site does not answer, or fails.
  */
 export async function refreshSession() {
   try {
-    user = await api('GET', '/me', { handleUnauthorized: false });
+    user = asUser(await api('GET', '/me', { handleUnauthorized: false }));
   } catch (error) {
-    if (error instanceof Error && 'status' in error && error.status === 401) user = null;
+    if (error instanceof ApiError && error.status === 401) user = null;
     else throw error;
   }
   return user;
@@ -41,10 +63,12 @@ export async function refreshSession() {
  * @param {string} email
  * @param {string} password
  * @returns {Promise<User>}
+ * @throws {ApiError}
  */
 export async function signIn(email, password) {
-  user = await api('POST', '/sign-in', { body: { email, password } });
-  return /** @type {User} */ (user);
+  const signedIn = asUser(await api('POST', '/sign-in', { body: { email, password } }));
+  user = signedIn;
+  return signedIn;
 }
 
 /** Ends the session. The User is signed out here whether or not the call worked. */

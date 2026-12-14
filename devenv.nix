@@ -35,6 +35,8 @@ let
   # Mailpit's ports, as devenv allocated them: the first free one from its
   # defaults, which is not the default when something else holds it.
   mailpitSmtpPort = config.processes.mailpit.ports.smtp.value;
+  # The host it listens on, as the service declares it.
+  mailpitSmtpHost = lib.head (lib.splitString ":" config.services.mailpit.smtpListenAddress);
   mailpitUiPort = config.processes.mailpit.ports.ui.value;
 
   # The site's Declared Client and its key: fixed, documented dev values
@@ -134,7 +136,7 @@ in
       RUNWAY_SITE_PUBLIC_URL = "http://localhost:${toString sitePortBase}";
       RUNWAY_SITE_CATALOGUE_URL = "http://127.0.0.1:${toString apiPortBase}";
       RUNWAY_SITE_CATALOGUE_KEY_FILE = "${devCredentials}/client-key.runway-site.0";
-      RUNWAY_SITE_SMTP_HOST = "127.0.0.1";
+      RUNWAY_SITE_SMTP_HOST = mailpitSmtpHost;
       RUNWAY_SITE_SMTP_PORT = toString mailpitSmtpPort;
       RUNWAY_SITE_SMTP_TLS = "none";
 

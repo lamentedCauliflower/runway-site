@@ -1,4 +1,4 @@
-import { api } from '../api.js';
+import { api, asApiError } from '../api.js';
 import { h } from '../dom.js';
 import { field, message, passwordField } from '../forms.js';
 import { navigate, safeNext } from '../router.js';
@@ -59,8 +59,7 @@ export function signInPage({ url }) {
       await signIn(email.input.value.trim(), password.input.value);
       navigate(next, { replace: true });
     } catch (error) {
-      if (!(error instanceof Error && 'code' in error && 'status' in error)) throw error;
-      const refusal = /** @type {import('../api.js').ApiError} */ (error);
+      const refusal = asApiError(error);
       const text = REFUSED[/** @type {keyof typeof REFUSED} */ (refusal.code)];
       msg.say(
         refusal.status === 429 || refusal.status === 0 || !text ? saysOf(refusal) : text,
@@ -106,7 +105,7 @@ function resendForm(address) {
         `If ${address} has an account waiting to be verified, a new link is on its way. It works for 24 hours.`,
       );
     } catch (error) {
-      msg.say(saysOf(/** @type {import('../api.js').ApiError} */ (error)), true);
+      msg.say(saysOf(asApiError(error)), true);
     } finally {
       button.disabled = false;
     }

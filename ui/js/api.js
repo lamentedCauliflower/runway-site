@@ -5,6 +5,10 @@
 /** The status of an error that is no answer at all: the request never got one. */
 export const OFFLINE = 0;
 
+/** How long a call waits for the site before it gives up, in milliseconds. */
+export const DEADLINE_MS = 30_000;
+
+/** The one error every failed call to the API throws, whatever went wrong. */
 export class ApiError extends Error {
   /**
    * @param {object} fields
@@ -64,36 +68,96 @@ export function queryString(parameters = {}) {
  * @property {Record<string, string | number | boolean | null | undefined>} [query]
  * @property {unknown} [body] Sent as JSON.
  * @property {boolean} [handleUnauthorized] Run the 401 handler; default true.
+ * @property {AbortSignal} [signal] Gives up the call when it aborts.
+ * @property {number} [timeoutMs] The deadline for the whole call; default `DEADLINE_MS`.
  */
 
 /**
- * Calls the API.
+ * Whether a value is a plain object, for reading JSON that came off the wire.
+ *
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+export function isRecord(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Reads an API error body, `{ "error": { "code", "message", "guidance" } }`,
+ * keeping only what has the right type.
+ *
+ * @param {unknown} data
+ * @returns {{ code?: string, message?: string, guidance?: string }}
+ */
+function failureOf(data) {
+  const failure = isRecord(data) ? data.error : undefined;
+  if (!isRecord(failure)) return {};
+  const text = (/** @type {unknown} */ value) => (typeof value === 'string' ? value : undefined);
+  return {
+    code: text(failure.code),
+    message: text(failure.message),
+    guidance: text(failure.guidance),
+  };
+}
+
+/**
+ * Calls the API, giving up after a deadline or when `signal` aborts.
  *
  * @param {string} method
  * @param {string} path Under `/api`, such as `/sign-in`.
  * @param {Options} [options]
- * @returns {Promise<any>} The JSON body, or `null` for a 204.
+ * @returns {Promise<unknown>} The JSON body, or `null` for a 204.
  * @throws {ApiError}
  */
-export async function api(method, path, { query, body, handleUnauthorized = true } = {}) {
+export async function api(
+  method,
+  path,
+  { query, body, handleUnauthorized = true, signal, timeoutMs = DEADLINE_MS } = {},
+) {
+  const deadline = AbortSignal.timeout(timeoutMs);
+  const giveUp = signal ? AbortSignal.any([deadline, signal]) : deadline;
+
   /** @type {Response} */
   let response;
+  /** The body, or `undefined` when it is not JSON. @type {unknown} */
+  let data = null;
   try {
     response = await fetch(`/api${path}${queryString(query)}`, {
       method,
       headers: body === undefined ? {} : { 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: giveUp,
     });
+    if (response.status !== 204) {
+      try {
+        data = await response.json();
+      } catch (error) {
+        if (giveUp.aborted) throw error;
+        data = undefined;
+      }
+    }
   } catch {
-    throw new ApiError({ status: OFFLINE, code: 'offline', message: 'the site did not answer' });
+    const timedOut = deadline.aborted;
+    throw new ApiError({
+      status: OFFLINE,
+      code: timedOut ? 'timeout' : signal?.aborted ? 'aborted' : 'offline',
+      message: timedOut ? 'the site did not answer in time' : 'the site did not answer',
+    });
   }
 
   if (response.status === 204) return null;
-  /** @type {any} */
-  const data = await response.json().catch(() => null);
-  if (response.ok) return data;
+  if (response.ok) {
+    if (data === undefined) {
+      throw new ApiError({
+        status: response.status,
+        code: 'internal',
+        message: 'the site answered with something that is not JSON',
+      });
+    }
+    return data;
+  }
 
-  const failure = data?.error ?? {};
+  const failure = failureOf(data);
   const error = new ApiError({
     status: response.status,
     code: failure.code ?? 'internal',
@@ -108,7 +172,24 @@ export async function api(method, path, { query, body, handleUnauthorized = true
 }
 
 /**
+ * Calls the API with GET.
+ *
  * @param {string} path
  * @param {Options['query']} [query]
  */
 export const get = (path, query) => api('GET', path, { query });
+
+/**
+ * Whatever was thrown, as an `ApiError`: one that is already is kept, anything
+ * else becomes an `internal` one, so a page can always say what happened.
+ *
+ * @param {unknown} error
+ */
+export function asApiError(error) {
+  if (error instanceof ApiError) return error;
+  return new ApiError({
+    status: 500,
+    code: 'internal',
+    message: error instanceof Error ? error.message : 'something unexpected happened',
+  });
+}

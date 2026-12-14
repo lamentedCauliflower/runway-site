@@ -15,11 +15,14 @@ import { expect, test } from '@playwright/test';
 function call(page, method, path, options) {
   return page.evaluate(
     async ({ method, path, options }) => {
-      const { api } = await import(/** @type {string} */ ('/js/api.js'));
+      const { api, ApiError } = /** @type {typeof import('../../ui/js/api.js')} */ (
+        await import(/** @type {string} */ ('/js/api.js'))
+      );
       try {
         return { ok: await api(method, path, options) };
       } catch (error) {
-        const { name, status, code, message, guidance, retryAfter } = /** @type {any} */ (error);
+        if (!(error instanceof ApiError)) throw error;
+        const { name, status, code, message, guidance, retryAfter } = error;
         return { failed: { name, status, code, message, guidance, retryAfter } };
       }
     },
@@ -118,6 +121,45 @@ test.describe('the API client', () => {
       status: 0,
       code: 'offline',
     });
+  });
+
+  test('a success that is not JSON is an error, not an empty answer', async ({ page }) => {
+    await page.route('**/api/likes', (route) =>
+      route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Welcome</h1>' }),
+    );
+    expect((await call(page, 'GET', '/likes')).failed).toMatchObject({
+      name: 'ApiError',
+      status: 200,
+      code: 'internal',
+    });
+  });
+
+  test('a request that never answers fails at its deadline', async ({ page }) => {
+    await page.route('**/api/likes', () => new Promise(() => {}));
+    expect((await call(page, 'GET', '/likes', { timeoutMs: 300 })).failed).toMatchObject({
+      name: 'ApiError',
+      status: 0,
+      code: 'timeout',
+    });
+  });
+
+  test('a caller can give up a request with its signal', async ({ page }) => {
+    await page.route('**/api/likes', () => new Promise(() => {}));
+    const result = await page.evaluate(async () => {
+      const { api, ApiError } = /** @type {typeof import('../../ui/js/api.js')} */ (
+        await import(/** @type {string} */ ('/js/api.js'))
+      );
+      const controller = new AbortController();
+      const pending = api('GET', '/likes', { signal: controller.signal });
+      controller.abort();
+      try {
+        await pending;
+        return null;
+      } catch (error) {
+        return error instanceof ApiError ? error.code : String(error);
+      }
+    });
+    expect(result).toBe('aborted');
   });
 
   test('an answer of 204 has no body', async ({ page }) => {

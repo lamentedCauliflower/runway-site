@@ -34,6 +34,7 @@ export function passwordField(label, autocomplete) {
     const shown = input.type === 'password';
     input.type = shown ? 'text' : 'password';
     show.setAttribute('aria-pressed', String(shown));
+    show.textContent = shown ? 'Hide' : 'Show';
   });
   const [labelNode] = nodes;
   return { input, nodes: [labelNode, h('div', { class: 'row-in' }, [input, show])] };

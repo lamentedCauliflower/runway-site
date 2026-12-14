@@ -89,13 +89,13 @@ export async function newUser(request, { verified = true, disabled = false } = {
     const verify = await request.post('/api/verify-email', { data: { token } });
     expect(verify.status()).toBe(200);
   }
-  if (disabled) disableUser(account.email);
+  if (disabled) await disableUser(account.email);
   return account;
 }
 
 /** Disables a User, as the Operator does on the host. @param {string} email */
-export function disableUser(email) {
-  run(siteBinary(), ['disable-user', email]);
+export async function disableUser(email) {
+  await run(siteBinary(), ['disable-user', email]);
 }
 
 /**
