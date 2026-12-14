@@ -165,7 +165,9 @@ pkgs.testers.runNixOSTest {
     # 2. Read the mail the sink caught, and follow its link.
     machine.wait_until_succeeds(
         "curl -fsS 'http://127.0.0.1:8025/api/v1/messages?limit=50'"
-        " | grep -q " + shlex.quote(EMAIL)
+        " | jq -e --arg to "
+        + shlex.quote(EMAIL)
+        + " '.messages[] | select(.To[0].Address == $to)'"
     )
     messages = json.loads(
         machine.succeed(
