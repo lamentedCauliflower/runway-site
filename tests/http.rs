@@ -1,7 +1,7 @@
 //! The walking skeleton's HTTP seam: the `OpenAPI` document and the account
 //! paths are public, every other `/api` path is 401 with a JSON error, and paths
-//! outside `/api` are not the backend's. Also the start-up settings and
-//! migrations.
+//! outside `/api` fall through to the UI, which `tests/ui.rs` owns. Also the
+//! start-up settings and migrations.
 
 mod harness;
 

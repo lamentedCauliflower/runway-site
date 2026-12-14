@@ -124,20 +124,31 @@ async fn a_matching_if_none_match_answers_304_with_the_etag() {
     let response = get(&api, "/").await;
     let etag = header(&response, &ETAG).to_string();
 
-    let response = client()
-        .get(api.url("/"))
-        .header(IF_NONE_MATCH, etag.clone())
-        .send()
-        .await
-        .expect("a revalidating request");
-    assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
-    assert_eq!(header(&response, &ETAG), etag);
-    assert_eq!(header(&response, &CACHE_CONTROL), "no-cache");
-    assert_eq!(
-        response.bytes().await.expect("the body").len(),
-        0,
-        "a 304 has no body"
-    );
+    for condition in [
+        etag.clone(),
+        format!("W/{etag}"),
+        format!("\"unrelated\", {etag}"),
+        String::from("*"),
+    ] {
+        let response = client()
+            .get(api.url("/"))
+            .header(IF_NONE_MATCH, &condition)
+            .send()
+            .await
+            .expect("a revalidating request");
+        assert_eq!(
+            response.status(),
+            StatusCode::NOT_MODIFIED,
+            "If-None-Match: {condition}"
+        );
+        assert_eq!(header(&response, &ETAG), etag, "{condition}");
+        assert_eq!(header(&response, &CACHE_CONTROL), "no-cache", "{condition}");
+        assert_eq!(
+            response.bytes().await.expect("the body").len(),
+            0,
+            "a 304 has no body: {condition}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -186,6 +197,8 @@ async fn a_path_that_leaves_the_ui_is_404_even_when_escaped() {
         "/styles/%2E%2E/Cargo.toml",
         "/..%5CCargo.toml",
         "/%2Fetc%2Fpasswd",
+        "/./style.css",
+        "/%2e/style.css",
     ] {
         let response = raw(&api, "GET", path);
         assert!(
