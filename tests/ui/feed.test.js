@@ -244,7 +244,7 @@ test.describe('the Feed', () => {
       return route.fulfill({ json: body });
     });
     await page.goto('/');
-    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect(page.getByText('Something went wrong on the site.')).toBeVisible();
     await expect(page.locator('.shot')).toHaveCount(0);
   });
 
