@@ -141,72 +141,71 @@ in
     # Nothing crawls firstVIEW unless opted in. `devenv test` starts
     # `runway-api`, the sample catalogue and the site, which the browser suite
     # drives, but no Worker.
-    processes =
-      {
-        "runway-api" = {
-          exec = "exec ${lib.getExe' runway "runway-api"}";
-          ports.api.allocate = apiPortBase;
-          ports.admin.allocate = adminPortBase;
-          env = {
-            DATABASE_URL = runwayDatabaseUrl;
-            RUNWAY_API_LISTEN = "127.0.0.1:${toString apiPort}";
-            RUNWAY_ADMIN_LISTEN = "127.0.0.1:${toString adminPort}";
-            RUNWAY_API_PUBLIC_URL = "http://127.0.0.1:${toString apiPort}";
-            RUNWAY_API_DECLARED_FILE = "${devDeclared}";
-            CREDENTIALS_DIRECTORY = "${devCredentials}";
-          };
-          after = [
-            "devenv:processes:postgres"
-            "devenv:processes:rustfs"
-          ];
-          ready.http.get = {
-            host = "127.0.0.1";
-            port = apiPort;
-            path = "/v1/openapi.json";
-          };
+    processes = {
+      "runway-api" = {
+        exec = "exec ${lib.getExe' runway "runway-api"}";
+        ports.api.allocate = apiPortBase;
+        ports.admin.allocate = adminPortBase;
+        env = {
+          DATABASE_URL = runwayDatabaseUrl;
+          RUNWAY_API_LISTEN = "127.0.0.1:${toString apiPort}";
+          RUNWAY_ADMIN_LISTEN = "127.0.0.1:${toString adminPort}";
+          RUNWAY_API_PUBLIC_URL = "http://127.0.0.1:${toString apiPort}";
+          RUNWAY_API_DECLARED_FILE = "${devDeclared}";
+          CREDENTIALS_DIRECTORY = "${devCredentials}";
         };
-
-        site = {
-          exec = "exec cargo run --bin runway-site";
-          ports.http.allocate = sitePortBase;
-          env = {
-            RUNWAY_SITE_LISTEN = "127.0.0.1:${toString sitePort}";
-            RUNWAY_SITE_PUBLIC_URL = "http://localhost:${toString sitePort}";
-            RUNWAY_SITE_CATALOGUE_URL = "http://127.0.0.1:${toString apiPort}";
-            # A dev database on a slow disk can answer the Feed in seconds.
-            RUNWAY_SITE_CATALOGUE_TIMEOUT_MS = "30000";
-          }
-          // lib.optionalAttrs config.devenv.isTesting {
-            # The browser suite signs in far more than 20 times a minute from
-            # one address. The per-address limits stay, so each test has an
-            # address of its own and the 429 test repeats one.
-            RUNWAY_SITE_RATE_LIMIT_IP_REQUESTS = "100000";
-            # A debug build hashes slowly, and every test signs up and in: cheap
-            # Argon2 costs keep the suite fast. Nothing here is a real password.
-            RUNWAY_SITE_ARGON2_MEMORY_KIB = "8192";
-            RUNWAY_SITE_ARGON2_ITERATIONS = "1";
-            RUNWAY_SITE_ARGON2_PARALLELISM = "1";
-          };
-          after = [
-            "devenv:processes:postgres"
-            "devenv:processes:mailpit"
-          ]
-          ++ lib.optional (!config.runway.crawlFirstView) "runway:sample-catalogue";
-        };
-      }
-      // lib.optionalAttrs config.runway.crawlFirstView {
-        "runway-worker" = {
-          exec = "exec ${lib.getExe' runway "runway-worker"}";
-          env = {
-            DATABASE_URL = runwayDatabaseUrl;
-            RUNWAY_STORAGE_BUDGET = "2GB";
-          };
-          after = [
-            "devenv:processes:postgres"
-            "devenv:processes:rustfs"
-          ];
+        after = [
+          "devenv:processes:postgres"
+          "devenv:processes:rustfs"
+        ];
+        ready.http.get = {
+          host = "127.0.0.1";
+          port = apiPort;
+          path = "/v1/openapi.json";
         };
       };
+
+      site = {
+        exec = "exec cargo run --bin runway-site";
+        ports.http.allocate = sitePortBase;
+        env = {
+          RUNWAY_SITE_LISTEN = "127.0.0.1:${toString sitePort}";
+          RUNWAY_SITE_PUBLIC_URL = "http://localhost:${toString sitePort}";
+          RUNWAY_SITE_CATALOGUE_URL = "http://127.0.0.1:${toString apiPort}";
+          # A dev database on a slow disk can answer the Feed in seconds.
+          RUNWAY_SITE_CATALOGUE_TIMEOUT_MS = "30000";
+        }
+        // lib.optionalAttrs config.devenv.isTesting {
+          # The browser suite signs in far more than 20 times a minute from
+          # one address. The per-address limits stay, so each test has an
+          # address of its own and the 429 test repeats one.
+          RUNWAY_SITE_RATE_LIMIT_IP_REQUESTS = "100000";
+          # A debug build hashes slowly, and every test signs up and in: cheap
+          # Argon2 costs keep the suite fast. Nothing here is a real password.
+          RUNWAY_SITE_ARGON2_MEMORY_KIB = "8192";
+          RUNWAY_SITE_ARGON2_ITERATIONS = "1";
+          RUNWAY_SITE_ARGON2_PARALLELISM = "1";
+        };
+        after = [
+          "devenv:processes:postgres"
+          "devenv:processes:mailpit"
+        ]
+        ++ lib.optional (!config.runway.crawlFirstView) "runway:sample-catalogue";
+      };
+    }
+    // lib.optionalAttrs config.runway.crawlFirstView {
+      "runway-worker" = {
+        exec = "exec ${lib.getExe' runway "runway-worker"}";
+        env = {
+          DATABASE_URL = runwayDatabaseUrl;
+          RUNWAY_STORAGE_BUDGET = "2GB";
+        };
+        after = [
+          "devenv:processes:postgres"
+          "devenv:processes:rustfs"
+        ];
+      };
+    };
 
     # The loader runs once per start and does nothing when the sample Source is
     # already there. `#40`'s VM test runs the same flake app. It is skipped when
