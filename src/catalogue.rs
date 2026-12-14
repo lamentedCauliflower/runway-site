@@ -3,8 +3,9 @@
 //!
 //! One Declared Client's key is read from a file at start and sent as a bearer
 //! token. A call that fails answers 502 and one that runs past the timeout
-//! answers 504, except the Feed's filter, which the Catalogue API refuses with
-//! a 400 that is the site's own 400; nothing is cached. The Feed's cursor is
+//! answers 504, except the Feed's filter and the Designer index's cursor,
+//! which the Catalogue API refuses with a 400 that is the site's own 400;
+//! nothing is cached. The Feed's cursor is
 //! the site's own, and carries the shuffle seed and the Catalogue API's cursor
 //! so that a client only follows cursors. Every Image in a page is marked with
 //! the signed-in User's Like and the ids of their Boards that hold it, in one
@@ -513,6 +514,19 @@ fn feed_failed(err: CatalogueError) -> Response {
     }
 }
 
+/// The Designer index's answer to a failed Catalogue API call: a refused
+/// cursor is the client's mistake, so 400, and every other failure is
+/// unchanged.
+fn designers_failed(err: CatalogueError) -> Response {
+    match err {
+        CatalogueError::Failure(StatusCode::BAD_REQUEST) => {
+            tracing::debug!("the Catalogue API refused a Designer index cursor");
+            malformed_cursor()
+        }
+        other => failed(other),
+    }
+}
+
 /// The Feed: the visible Images, shuffled or newest first, narrowed by the
 /// filters, with the signed-in User's marks.
 ///
@@ -633,8 +647,9 @@ pub async fn images(
 /// marks.
 ///
 /// # Errors
-/// Returns 502 when the Catalogue API fails, 504 when it times out, and 500
-/// when the database fails.
+/// Returns 400 for a cursor the Catalogue API cannot read, 502 when the
+/// Catalogue API fails, 504 when it times out, and 500 when the database
+/// fails.
 #[utoipa::path(
     get,
     path = "/api/designers",
@@ -644,6 +659,7 @@ pub async fn images(
     ),
     responses(
         (status = 200, description = "A page of Designers", body = DesignerList),
+        (status = 400, description = "The Catalogue API cannot read the cursor", body = ErrorBody),
         (status = 401, description = "No live session", body = ErrorBody),
         (status = 502, description = "The Catalogue API failed", body = ErrorBody),
         (status = 504, description = "The Catalogue API timed out", body = ErrorBody),
@@ -665,7 +681,7 @@ pub async fn designers(
     }
     let mut page: DesignerList = match state.catalogue.get("/v1/designers", &params).await {
         Ok(page) => page,
-        Err(err) => return failed(err),
+        Err(err) => return designers_failed(err),
     };
     if let Err(err) = mark_covers(
         &state,
@@ -1377,6 +1393,29 @@ mod tests {
         let log = log.lock().expect("the log");
         let log = String::from_utf8(log.clone()).expect("the log is UTF-8");
         assert!(log.contains("refused a Feed filter"), "{log}");
+        assert!(!log.contains("the Catalogue API failed"), "{log}");
+    }
+
+    #[test]
+    fn a_refused_cursor_is_400_and_not_logged_as_a_failure() {
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_max_level(tracing::Level::TRACE)
+            .with_writer({
+                let log = Arc::clone(&log);
+                move || LogBuf(Arc::clone(&log))
+            })
+            .finish();
+
+        let response = tracing::subscriber::with_default(subscriber, || {
+            designers_failed(CatalogueError::Failure(StatusCode::BAD_REQUEST))
+        });
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+        let log = log.lock().expect("the log");
+        let log = String::from_utf8(log.clone()).expect("the log is UTF-8");
+        assert!(log.contains("refused a Designer index cursor"), "{log}");
         assert!(!log.contains("the Catalogue API failed"), "{log}");
     }
 
