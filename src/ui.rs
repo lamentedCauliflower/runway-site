@@ -5,11 +5,45 @@
 //! reload shows an edit.
 
 use axum::body::Body;
-use axum::extract::Request;
+use axum::extract::{Request, State};
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH};
-use axum::http::{HeaderValue, StatusCode};
+use axum::http::{HeaderName, HeaderValue, StatusCode};
+use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use rust_embed::RustEmbed;
+
+use crate::state::AppState;
+
+/// The hardening headers every response outside `/api` carries, on its 404 and
+/// 405 too.
+pub async fn harden(
+    State(state): State<std::sync::Arc<AppState>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let mut response = next.run(request).await;
+    let policy = HeaderValue::from_str(&csp(&state.settings.image_origin()))
+        .expect("the origin is a bare http(s) origin, so the CSP is a valid header value");
+    let headers = response.headers_mut();
+    headers.insert(HeaderName::from_static("content-security-policy"), policy);
+    headers.insert(
+        HeaderName::from_static("x-content-type-options"),
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        HeaderName::from_static("referrer-policy"),
+        HeaderValue::from_static("no-referrer"),
+    );
+    response
+}
+
+fn csp(origin: &str) -> String {
+    format!(
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' {origin}; \
+         font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; \
+         form-action 'self'; frame-ancestors 'none'"
+    )
+}
 
 /// The UI's files. The folder is anchored to `CARGO_MANIFEST_DIR`.
 #[derive(RustEmbed)]

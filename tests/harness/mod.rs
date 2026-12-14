@@ -210,6 +210,7 @@ impl Api {
             unverified_user_lifetime_seconds: 7 * 24 * 60 * 60,
             sent_mail_retention_seconds: 7 * 24 * 60 * 60,
             catalogue_url: "http://127.0.0.1:1".to_string(),
+            rendition_origin: None,
             catalogue_key_file: None,
             catalogue_timeout_ms: 500,
             // Loopback is trusted so a test can pick the client IP with

@@ -164,6 +164,19 @@ pkgs.testers.runNixOSTest {
         assert "The UI is coming." in html, "%s did not answer the UI" % path
     machine.succeed("curl -fsS %s/style.css | grep -q 'font-family'" % SITE)
 
+    # The UI's responses carry the CSP, with the catalogue's origin for images.
+    csp = (
+        "content-security-policy: default-src 'none'; script-src 'self';"
+        " style-src 'self'; img-src 'self' http://127.0.0.1:8080;"
+        " font-src 'self'; connect-src 'self'; manifest-src 'self';"
+        " base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    )
+    for path in ["/", "/verify-email"]:
+        headers = machine.succeed(
+            "curl -fsS -D - -o /dev/null %s%s" % (SITE, path)
+        ).lower()
+        assert csp in headers, "%s did not answer the CSP: %s" % (path, headers)
+
     # 1. Sign up; the site answers at once and mails the verification link.
     call(
         "POST",

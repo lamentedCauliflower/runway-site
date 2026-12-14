@@ -70,6 +70,10 @@ pub fn router(state: Arc<AppState>) -> Router {
         ));
 
     let csrf_state = Arc::clone(&state);
+    let ui = get(ui::serve).layer(middleware::from_fn_with_state(
+        Arc::clone(&state),
+        ui::harden,
+    ));
     let api = Router::new()
         .route("/openapi.json", get(document))
         .route("/sign-up", post(accounts::sign_up))
@@ -99,7 +103,7 @@ pub fn router(state: Arc<AppState>) -> Router {
     Router::new()
         .nest("/api", api)
         .merge(api_root)
-        .fallback_service(get(ui::serve))
+        .fallback_service(ui)
 }
 
 async fn document() -> Json<OpenApi> {

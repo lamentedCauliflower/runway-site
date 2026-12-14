@@ -64,6 +64,7 @@ let
       sentMailRetentionSeconds = 3600;
       catalogue = {
         url = "https://catalogue.example.com";
+        renditionOrigin = "https://images.example.com";
         keyFile = "/run/keys/runway-site-key";
         timeoutMs = 10000;
       };
@@ -156,6 +157,9 @@ assert lib.assertMsg (
   unit.environment.RUNWAY_SITE_DATABASE_URL
   == "postgres:///runway_site?host=/run/postgresql&user=runway_site"
 ) "the service does not connect to the local database over the Unix socket";
+assert lib.assertMsg (
+  !(unit.environment ? RUNWAY_SITE_RENDITION_ORIGIN)
+) "the default set a Rendition origin instead of following the catalogue URL";
 
 # Both secrets reach the unit as credentials, never as a path in the
 # environment or in the store.
@@ -197,6 +201,7 @@ assert lib.assertMsg (
     RUNWAY_SITE_UNVERIFIED_USER_LIFETIME_SECONDS = "3600";
     RUNWAY_SITE_SENT_MAIL_RETENTION_SECONDS = "3600";
     RUNWAY_SITE_CATALOGUE_URL = "https://catalogue.example.com";
+    RUNWAY_SITE_RENDITION_ORIGIN = "https://images.example.com";
     RUNWAY_SITE_CATALOGUE_TIMEOUT_MS = "10000";
     RUNWAY_SITE_TRUSTED_PROXIES = "10.0.0.1";
     RUNWAY_SITE_RATE_LIMIT_IP_REQUESTS = "10";

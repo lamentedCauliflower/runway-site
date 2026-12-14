@@ -74,6 +74,9 @@ pub struct Settings {
     pub sent_mail_retention_seconds: i64,
     /// `RUNWAY_SITE_CATALOGUE_URL`, the Catalogue API's base URL.
     pub catalogue_url: String,
+    /// `RUNWAY_SITE_RENDITION_ORIGIN`, the origin the Content-Security-Policy
+    /// allows for Renditions. `None` follows the Catalogue URL's origin.
+    pub rendition_origin: Option<String>,
     /// `RUNWAY_SITE_CATALOGUE_KEY_FILE`, a file holding the Declared Client's
     /// key. Without one, calls carry no `Authorization` header.
     pub catalogue_key_file: Option<PathBuf>,
@@ -106,6 +109,14 @@ pub struct Settings {
 }
 
 impl Settings {
+    /// The origin the UI's Content-Security-Policy allows for Renditions.
+    #[must_use]
+    pub fn image_origin(&self) -> String {
+        self.rendition_origin
+            .clone()
+            .unwrap_or_else(|| catalogue_origin(&self.catalogue_url))
+    }
+
     /// Reads every setting from the environment.
     ///
     /// # Errors
@@ -113,6 +124,11 @@ impl Settings {
     /// parsed. `RUNWAY_SITE_LOG` is parsed by `main`, which exits non-zero and
     /// names it too.
     pub fn from_env() -> Result<Self> {
+        let catalogue_url = url("RUNWAY_SITE_CATALOGUE_URL", "http://127.0.0.1:8081")?;
+        let rendition_origin = match optional("RUNWAY_SITE_RENDITION_ORIGIN") {
+            Some(value) => Some(rendition_origin(Some(&value), &catalogue_url)?),
+            None => None,
+        };
         Ok(Self {
             listen: address("RUNWAY_SITE_LISTEN", "127.0.0.1:8080")?,
             public_url: url("RUNWAY_SITE_PUBLIC_URL", "http://127.0.0.1:8080")?,
@@ -139,7 +155,8 @@ impl Settings {
                 "RUNWAY_SITE_SENT_MAIL_RETENTION_SECONDS",
                 7 * 24 * 60 * 60,
             )?,
-            catalogue_url: url("RUNWAY_SITE_CATALOGUE_URL", "http://127.0.0.1:8081")?,
+            catalogue_url,
+            rendition_origin,
             catalogue_key_file: optional("RUNWAY_SITE_CATALOGUE_KEY_FILE").map(PathBuf::from),
             catalogue_timeout_ms: number("RUNWAY_SITE_CATALOGUE_TIMEOUT_MS", 5_000)?,
             trusted_proxies: trusted_proxies()?,
@@ -193,6 +210,7 @@ impl std::fmt::Debug for Settings {
                 &self.sent_mail_retention_seconds,
             )
             .field("catalogue_url", &self.catalogue_url)
+            .field("rendition_origin", &self.rendition_origin)
             .field("catalogue_key_file", &self.catalogue_key_file)
             .field("catalogue_timeout_ms", &self.catalogue_timeout_ms)
             .field("trusted_proxies", &self.trusted_proxies)
@@ -325,4 +343,110 @@ fn url(name: &str, default: &str) -> Result<String> {
         bail!("{name} is not an HTTP URL: {value}");
     }
     Ok(value)
+}
+
+// The scheme and authority of a URL the backend has already checked, so the
+// default Rendition origin follows the Catalogue URL even when it carries a
+// path.
+fn catalogue_origin(value: &str) -> String {
+    match value.parse::<Uri>() {
+        Ok(uri) => match (uri.scheme_str(), uri.authority()) {
+            (Some(scheme), Some(authority)) => format!("{scheme}://{authority}"),
+            _ => value.to_string(),
+        },
+        Err(_) => value.to_string(),
+    }
+}
+
+// A bare origin is scheme, host and optional port and nothing else. The CSP
+// cannot allow a path, query or fragment, and a trailing slash is not bare.
+fn rendition_origin(configured: Option<&str>, catalogue_url: &str) -> Result<String> {
+    const NAME: &str = "RUNWAY_SITE_RENDITION_ORIGIN";
+    let Some(value) = configured else {
+        return Ok(catalogue_origin(catalogue_url));
+    };
+    let uri: Uri = value
+        .parse()
+        .with_context(|| format!("{NAME} is not a URL: {value}"))?;
+    let (Some(scheme), Some(authority)) = (uri.scheme_str(), uri.authority()) else {
+        bail!("{NAME} is not a bare origin: {value}");
+    };
+    if !matches!(scheme, "http" | "https") {
+        bail!("{NAME} is not an HTTP origin: {value}");
+    }
+    // `http::Uri` coerces an absolute URL's empty path to `/`, so bareness is
+    // decided on the raw value: the origin rebuilt from the scheme and authority
+    // is all of it, with no path, query, fragment or trailing slash.
+    let origin = format!("{scheme}://{authority}");
+    if origin != value {
+        bail!("{NAME} is not a bare origin: {value}");
+    }
+    Ok(origin)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rendition_origin;
+
+    #[test]
+    fn the_default_rendition_origin_follows_the_catalogue_urls_origin() {
+        for (catalogue, origin) in [
+            (
+                "https://catalogue.example.com:8443/v1?x=1",
+                "https://catalogue.example.com:8443",
+            ),
+            ("http://127.0.0.1:8081", "http://127.0.0.1:8081"),
+        ] {
+            match rendition_origin(None, catalogue) {
+                Ok(value) => assert_eq!(value, origin, "{catalogue}"),
+                Err(err) => panic!("{catalogue}: {err}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_rendition_origin_with_a_path_or_query_or_fragment_is_refused() {
+        for value in [
+            "https://images.example.com/v1",
+            "https://images.example.com/",
+            "https://images.example.com?x=1",
+            "https://images.example.com#x",
+        ] {
+            match rendition_origin(Some(value), "https://catalogue.example.com") {
+                Ok(origin) => panic!("{value} was accepted as {origin}"),
+                Err(err) => assert!(
+                    err.to_string().contains("RUNWAY_SITE_RENDITION_ORIGIN"),
+                    "{value}: {err}"
+                ),
+            }
+        }
+    }
+
+    #[test]
+    fn a_bare_http_rendition_origin_is_accepted_as_written() {
+        for origin in [
+            "https://images.example.com",
+            "https://images.example.com:8443",
+            "http://127.0.0.1:9000",
+        ] {
+            match rendition_origin(Some(origin), "https://catalogue.example.com") {
+                Ok(value) => assert_eq!(value, origin),
+                Err(err) => panic!("{origin} was refused: {err}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_rendition_origin_with_a_non_http_scheme_is_refused() {
+        match rendition_origin(
+            Some("ftp://images.example.com"),
+            "https://catalogue.example.com",
+        ) {
+            Ok(origin) => panic!("the non-HTTP origin was accepted as {origin}"),
+            Err(err) => assert!(
+                err.to_string().contains("RUNWAY_SITE_RENDITION_ORIGIN"),
+                "{err}"
+            ),
+        }
+    }
 }

@@ -94,6 +94,9 @@ let
   }
   // lib.optionalAttrs (cfg.smtp.user != null) {
     RUNWAY_SITE_SMTP_USER = cfg.smtp.user;
+  }
+  // lib.optionalAttrs (cfg.catalogue.renditionOrigin != null) {
+    RUNWAY_SITE_RENDITION_ORIGIN = cfg.catalogue.renditionOrigin;
   };
 
   # The hardening shared with runway's services: no capability, no writing
@@ -283,6 +286,20 @@ in
         type = lib.types.str;
         default = "http://127.0.0.1:8080";
         description = "`RUNWAY_SITE_CATALOGUE_URL`: the Catalogue API's base URL, which runway's module serves on loopback by default.";
+        example = "https://catalogue.example.com";
+      };
+
+      renditionOrigin = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = ''
+          `RUNWAY_SITE_RENDITION_ORIGIN`: the origin the UI's
+          Content-Security-Policy allows for Rendition images. When unset it
+          follows `catalogue.url`'s origin. Under this module `catalogue.url`
+          is usually loopback, while runway's Rendition URLs use runway's
+          public URL: set this to runway's public origin, or the browser
+          blocks every image.
+        '';
         example = "https://catalogue.example.com";
       };
 

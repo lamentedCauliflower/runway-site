@@ -20,6 +20,15 @@ async fn the_openapi_document_parses_without_sign_in() {
         .await
         .expect("GET /api/openapi.json");
     assert_eq!(response.status(), StatusCode::OK);
+    assert!(
+        response
+            .headers()
+            .get(reqwest::header::HeaderName::from_static(
+                "content-security-policy"
+            ))
+            .is_none(),
+        "an API response carries no CSP"
+    );
     let text = response.text().await.expect("the document");
     oas3::from_json(&text).expect("the document parses as OpenAPI 3");
     let document: Value = serde_json::from_str(&text).expect("the document is JSON");
@@ -53,6 +62,15 @@ async fn any_other_api_path_answers_401_with_a_json_error() {
             response.status(),
             StatusCode::UNAUTHORIZED,
             "{method} {path}"
+        );
+        assert!(
+            response
+                .headers()
+                .get(reqwest::header::HeaderName::from_static(
+                    "content-security-policy"
+                ))
+                .is_none(),
+            "{method} {path}: an API response carries no CSP"
         );
         let content_type = response
             .headers()
