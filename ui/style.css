@@ -381,3 +381,168 @@ main:has(~ #dock:not([hidden])) .door {
     font-size: 14px;
   }
 }
+
+/* ---------- a list of Images: the Grid ---------- */
+
+:root {
+  --cap: 0px;
+}
+@media (hover: none) {
+  :root {
+    --cap: 58px;
+  }
+}
+
+.page {
+  padding-block-end: calc(var(--dock-h) + 40px);
+}
+
+.images {
+  padding: 8px 8px 0;
+}
+
+/* Every Image has its space before its bytes arrive: the JS sets its size and
+   place from the thumbnail's width and height. */
+.items.grid {
+  position: relative;
+  block-size: var(--grid-h, 0);
+
+  > * {
+    position: absolute;
+    inset: 0 auto auto 0;
+    inline-size: var(--w);
+    block-size: var(--h);
+    transform: translate(var(--x), var(--y));
+  }
+}
+
+.shot {
+  .pic {
+    display: block;
+    block-size: calc(100% - var(--cap));
+    background: var(--unexposed);
+
+    &:hover {
+      background: var(--unexposed);
+    }
+  }
+  img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+  /* The Designer and the Collection show on hover and on focus. */
+  .over {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 8px 8px 9px;
+    font-size: 13px;
+    font-weight: 600;
+    background: var(--card);
+    opacity: 0;
+    pointer-events: none;
+  }
+  &:hover .over,
+  &:focus-within .over {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .who {
+    font-size: 14px;
+    font-weight: 800;
+  }
+}
+
+/* A phone has no hover: the words sit under each photograph. */
+@media (hover: none) {
+  .shot .over {
+    block-size: var(--cap);
+    padding: 5px 0 0;
+    background: none;
+    opacity: 1;
+    pointer-events: auto;
+
+    .who {
+      overflow: hidden;
+      font-size: 13px;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .when {
+      display: none;
+    }
+  }
+}
+
+/* A photograph comes up out of the dark as it arrives. */
+img.in {
+  animation: expose 0.6s ease-out;
+}
+@keyframes expose {
+  from {
+    filter: brightness(0.12);
+  }
+}
+.broken::after {
+  content: "The photograph didn’t load";
+  display: grid;
+  place-items: center;
+  block-size: 100%;
+  padding: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+.broken img {
+  display: none;
+}
+
+/* ---------- a list of Images: loading, the end, empty and failed ---------- */
+
+.tail {
+  padding: 30px var(--axis) 0;
+
+  .end {
+    max-inline-size: 40rem;
+    font-size: 19px;
+    font-weight: 800;
+    font-stretch: 125%;
+  }
+}
+.timer {
+  font-weight: 700;
+
+  .s {
+    font-variant-numeric: tabular-nums;
+  }
+}
+.fail {
+  > .err {
+    display: inline-block;
+  }
+}
+/* An empty or failed list as large as a page of words: it runs out to the edges the list pads. */
+.empty {
+  margin-inline: calc(var(--axis) * -1);
+
+  .text,
+  .acts {
+    max-inline-size: calc(34rem + var(--axis));
+    padding-inline: calc(var(--axis) - 8px);
+  }
+  .text {
+    margin-block-start: 14px;
+    font-size: 17px;
+    font-weight: 600;
+  }
+  .curve svg {
+    max-block-size: 34svh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  img.in {
+    animation: none;
+  }
+}

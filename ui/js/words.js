@@ -121,6 +121,15 @@ function plural(count, word) {
 }
 
 /**
+ * The title of a failure: "No answer" when nothing came back, else "Something broke".
+ *
+ * @param {number} status
+ */
+export function failTitle(status) {
+  return status === 0 || status === 502 || status === 504 ? 'No answer' : 'Something broke';
+}
+
+/**
  * The page a failed load shows, with a button to try again when that can help.
  *
  * @param {import('./api.js').ApiError} error
@@ -128,10 +137,7 @@ function plural(count, word) {
  * @returns {import('./router.js').Page}
  */
 export function failure(error, retry) {
-  const title =
-    error.status === 0 || error.status === 502 || error.status === 504
-      ? 'No answer'
-      : 'Something broke';
+  const title = failTitle(error.status);
   const retryButton = h('button', { type: 'button', class: 'btn go' }, ['Try again']);
   retryButton.addEventListener('click', retry);
   return door(title, [
