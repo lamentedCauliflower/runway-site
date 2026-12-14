@@ -15,3 +15,16 @@ export function need(name, fallback) {
   if (value === undefined) throw new Error(`${name} is not set: run the suite with devenv test`);
   return value;
 }
+
+/**
+ * Runs a program and returns what it printed. Throws when it fails.
+ *
+ * @param {string} file
+ * @param {string[]} args
+ */
+export function run(file, args) {
+  const { execFileSync } = /** @type {any} */ (globalThis).process.getBuiltinModule(
+    'node:child_process',
+  );
+  return /** @type {string} */ (execFileSync(file, args, { encoding: 'utf8' }));
+}

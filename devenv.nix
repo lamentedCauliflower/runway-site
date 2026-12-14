@@ -28,8 +28,10 @@ let
   adminPort = config.processes."runway-api".ports.admin.value;
   sitePort = config.processes.site.ports.http.value;
 
-  # Mailpit's SMTP address, as its service declares it.
-  mailpitSmtp = lib.splitString ":" config.services.mailpit.smtpListenAddress;
+  # Mailpit's ports, as devenv allocated them: the first free one from its
+  # defaults, which is not the default when something else holds it.
+  mailpitSmtpPort = config.processes.mailpit.ports.smtp.value;
+  mailpitUiPort = config.processes.mailpit.ports.ui.value;
 
   # The site's Declared Client and its key: fixed, documented dev values
   # (runway's ADR 0013), not secrets, so the store may hold them.
@@ -128,8 +130,8 @@ in
       RUNWAY_SITE_PUBLIC_URL = "http://localhost:${toString sitePortBase}";
       RUNWAY_SITE_CATALOGUE_URL = "http://127.0.0.1:${toString apiPortBase}";
       RUNWAY_SITE_CATALOGUE_KEY_FILE = "${devCredentials}/client-key.runway-site.0";
-      RUNWAY_SITE_SMTP_HOST = lib.head mailpitSmtp;
-      RUNWAY_SITE_SMTP_PORT = lib.last mailpitSmtp;
+      RUNWAY_SITE_SMTP_HOST = "127.0.0.1";
+      RUNWAY_SITE_SMTP_PORT = toString mailpitSmtpPort;
       RUNWAY_SITE_SMTP_TLS = "none";
 
       PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
@@ -179,6 +181,11 @@ in
             # one address. The per-address limits stay, so each test has an
             # address of its own and the 429 test repeats one.
             RUNWAY_SITE_RATE_LIMIT_IP_REQUESTS = "100000";
+            # A debug build hashes slowly, and every test signs up and in: cheap
+            # Argon2 costs keep the suite fast. Nothing here is a real password.
+            RUNWAY_SITE_ARGON2_MEMORY_KIB = "8192";
+            RUNWAY_SITE_ARGON2_ITERATIONS = "1";
+            RUNWAY_SITE_ARGON2_PARALLELISM = "1";
           };
           after = [
             "devenv:processes:postgres"
@@ -233,7 +240,7 @@ in
         --output /dev/null "http://127.0.0.1:${toString sitePort}/api/openapi.json"
       export RUNWAY_SITE_TEST_URL="http://localhost:${toString sitePort}"
       export RUNWAY_ADMIN_TEST_URL="http://127.0.0.1:${toString adminPort}"
-      export MAILPIT_TEST_URL="http://${config.services.mailpit.uiListenAddress}"
+      export MAILPIT_TEST_URL="http://127.0.0.1:${toString mailpitUiPort}"
       export RUNWAY_ADMIN_TEST_PASSWORD=${lib.escapeShellArg devAdminPassword}
       playwright test
     '';

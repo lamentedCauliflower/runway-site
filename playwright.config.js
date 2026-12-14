@@ -14,6 +14,8 @@ export default defineConfig({
   workers: 4,
   retries: 0,
   reporter: [['list']],
+  timeout: 60_000,
+  expect: { timeout: 15_000 },
   use: { baseURL, trace: 'off' },
   projects: [{ name: 'firefox', use: { ...devices['Desktop Firefox'] } }],
 });

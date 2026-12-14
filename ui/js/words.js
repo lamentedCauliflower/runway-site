@@ -22,12 +22,13 @@ export function curve(text, tag = 'h1') {
     focusable: 'false',
   });
   picture.append(svg('path', { id, d: 'M60 400A2000 2000 0 0 1 1000 170', fill: 'none' }));
-  const label = svg('text', { 'font-size': size.toFixed(1) });
-  const along = svg('textPath', {
-    href: `#${id}`,
-    textLength: '950',
+  // Firefox honours the length on the text, not on its textPath.
+  const label = svg('text', {
+    'font-size': size.toFixed(1),
+    textLength: '900',
     lengthAdjust: 'spacingAndGlyphs',
   });
+  const along = svg('textPath', { href: `#${id}` });
   along.textContent = text;
   label.append(along);
   picture.append(label);

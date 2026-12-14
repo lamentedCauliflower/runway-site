@@ -156,21 +156,17 @@ input:not([type="checkbox"]) {
   background: var(--field);
   color: var(--ink);
 }
-.show {
+.row-in {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
+  gap: 6px;
+  max-width: 28rem;
 }
-.show label {
-  margin: 0;
-  font-size: 13px;
+.row-in input {
+  flex: 1;
+  min-width: 0;
 }
-.show input {
-  width: 20px;
-  height: 20px;
-  margin: 0;
-  accent-color: var(--ink);
+.row-in .btn {
+  align-self: stretch;
 }
 .msg {
   margin-top: 12px;

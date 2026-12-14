@@ -29,17 +29,14 @@ export function passwordField(label, autocomplete) {
     autocomplete,
     required: true,
   });
-  const show = h('input', { type: 'checkbox', id: `show-${input.id}`, class: 'show-box' });
-  show.addEventListener('change', () => {
-    input.type = show.checked ? 'text' : 'password';
+  const show = h('button', { type: 'button', class: 'btn', 'aria-pressed': 'false' }, ['Show']);
+  show.addEventListener('click', () => {
+    const shown = input.type === 'password';
+    input.type = shown ? 'text' : 'password';
+    show.setAttribute('aria-pressed', String(shown));
   });
-  return {
-    input,
-    nodes: [
-      ...nodes,
-      h('p', { class: 'show' }, [show, h('label', { for: show.id }, ['Show password'])]),
-    ],
-  };
+  const [labelNode] = nodes;
+  return { input, nodes: [labelNode, h('div', { class: 'row-in' }, [input, show])] };
 }
 
 /**
