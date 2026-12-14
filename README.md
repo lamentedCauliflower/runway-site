@@ -115,7 +115,7 @@ The rate limits are per account endpoint (sign-up, sign-in, the verification res
 
 ## Deploying beside runway
 
-The flake's outputs are `packages.<system>.runway-site` (also the default package), `overlays.default` and `nixosModules.default`. The module runs the backend as a hardened systemd service, `runway-site.service`, on a NixOS host that also runs [runway's module](https://ferromancer.luna.monkeymeat.xyz/gitea/ferro/runway) (its README has "Deploying with the NixOS module"). Importing the module changes nothing until `services.runway-site.enable` is set.
+The outputs a host takes are `packages.<system>.runway-site` (also the default package), `overlays.default` and `nixosModules.default`. The flake also has the `sample-catalogue`, `sample-catalogue-test` and `schema-test` packages and apps (see [The sample catalogue](#the-sample-catalogue) and [Testing the schema](#testing-the-schema)), `checks.<system>.*` (the `runway-site`, `sample-catalogue` and `sample-catalogue-test` packages, and `module-import`) and `formatter.<system>`. The module runs the backend as a hardened systemd service, `runway-site.service`, on a NixOS host that also runs [runway's module](https://ferromancer.luna.monkeymeat.xyz/gitea/ferro/runway) (its README has "Deploying with the NixOS module"). Importing the module changes nothing until `services.runway-site.enable` is set.
 
 ### The module
 
@@ -220,7 +220,7 @@ The API is JSON under `/api`. Its OpenAPI 3 description is generated from the ha
 - **Likes:** `PUT` and `DELETE /api/images/{id}/like`, and `GET /api/likes`.
 - **Boards and Saves:** `GET` and `POST /api/boards`; `PATCH` and `DELETE /api/boards/{id}`; `GET /api/boards/{id}/saves`; `PUT` and `DELETE /api/boards/{id}/saves/{image_id}`.
 
-Every path but the open accounts and the description needs a live session; without one, and for an unknown path under `/api`, the answer is 401. A failed request has the body `{"error": {"code": "…", "message": "…"}}`, with a `guidance` sentence when a password is refused, and a 429 has `Retry-After`. The Feed, Likes and a Board's Saves are paged: send the previous page's `next_cursor` as `cursor`. The Boards list is not paged.
+Every path but the open accounts and the description needs a live session; without one, and for an unknown path under `/api`, the answer is 401. A failed request has the body `{"error": {"code": "…", "message": "…"}}`, with a `guidance` sentence when a password is refused, and a 429 has `Retry-After`. The Feed, the Designer index, an Image Collection's Images, Likes and a Board's Saves are paged: send the previous page's `next_cursor` as `cursor`. The Boards list, the Cities and the Seasons are not paged.
 
 ### Sign-in, the cookie and the CSRF rules
 
