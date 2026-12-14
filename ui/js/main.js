@@ -5,19 +5,21 @@ import { must } from './dom.js';
 import { hush, markPlace, onSignOut, showDock } from './frame.js';
 import { coming } from './pages/coming.js';
 import { notFound } from './pages/not-found.js';
+import { resetPasswordPage } from './pages/reset-password.js';
 import { setNotice, signInPage } from './pages/sign-in.js';
+import { signUpPage } from './pages/sign-up.js';
+import { verifyEmailPage } from './pages/verify-email.js';
 import { addRoute, isOpen, navigate, resolve, safeNext, start } from './router.js';
 import { currentUser, refreshSession, setUser, signOut } from './session.js';
-import { failure } from './words.js';
+import { failure, SITE } from './words.js';
 
-const SITE = 'runway';
 const main = must('#page');
 
 // The account pages need no sign-in. The pages behind the places come later.
 addRoute('/sign-in', signInPage, { open: true });
-addRoute('/sign-up', coming('Make an account'), { open: true });
-addRoute('/verify-email', coming('Verify your address'), { open: true });
-addRoute('/reset-password', coming('Forgotten password'), { open: true });
+addRoute('/sign-up', signUpPage, { open: true });
+addRoute('/verify-email', verifyEmailPage, { open: true });
+addRoute('/reset-password', resetPasswordPage, { open: true });
 addRoute('/confirm-email', coming('Confirm your address'));
 addRoute('/', coming('The Feed'));
 addRoute('/designers', coming('Designers'));

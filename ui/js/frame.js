@@ -64,3 +64,8 @@ export function setLine(node) {
 export function onSignOut(run) {
   must('.sign-out', dock).addEventListener('click', run);
 }
+
+/** Hides the dock, for a User whose session has just ended. */
+export function hideDock() {
+  showDock(null);
+}

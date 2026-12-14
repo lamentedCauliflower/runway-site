@@ -139,3 +139,55 @@ export function failure(error, retry) {
     error.retryable ? h('p', { class: 'acts' }, [retryButton]) : null,
   ]);
 }
+
+/** The site's name, which ends every page title. */
+export const SITE = 'runway';
+
+/** What stands beside a password being chosen, until the API sends its own words. */
+export const PASSWORD_ADVICE =
+  'Choose a long password you do not use anywhere else, at least 15 characters; a password manager can make and remember one for you.';
+
+/** What each refusal of a form's field says. */
+const FIELD = {
+  invalid_email: 'That isn’t an email address the site can use.',
+  invalid_display_name: 'A name is 1 to 50 characters.',
+  invalid_token: 'This link doesn’t work: it’s unknown, used already, or too old.',
+  email_taken: 'That address has an account of its own already.',
+  password_too_short: 'That password is too short: it needs at least 15 characters.',
+  password_too_long: 'That password is too long: 1024 characters at most.',
+  password_too_common:
+    'That password is too common, or has turned up in a data breach. Choose another.',
+};
+
+/**
+ * What a refused form says: the reason for a refused field, otherwise what
+ * `saysOf` says for the status. A password that is the User's address says so.
+ *
+ * @param {import('./api.js').ApiError} error
+ */
+export function refusalSays(error) {
+  if (error.status === 422 || error.status === 400) {
+    if (error.code === 'password_too_common' && /email/.test(error.message)) {
+      return 'A password can’t be your email address, or the part before the @.';
+    }
+    const text = FIELD[/** @type {keyof typeof FIELD} */ (error.code)];
+    if (text) return text;
+  }
+  return saysOf(error);
+}
+
+/**
+ * Puts a page where another stood, when what a form did turns it into another
+ * page: the title follows and the focus goes to its heading.
+ *
+ * @param {HTMLElement} current
+ * @param {import('./router.js').Page} next
+ */
+export function replacePage(current, next) {
+  current.replaceWith(next.node);
+  document.title = `${next.title} · ${SITE}`;
+  scrollTo(0, 0);
+  /** @type {HTMLElement | null} */ (next.node.querySelector('h1'))?.focus({
+    preventScroll: true,
+  });
+}
