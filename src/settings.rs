@@ -351,7 +351,13 @@ fn url(name: &str, default: &str) -> Result<String> {
 fn catalogue_origin(value: &str) -> String {
     match value.parse::<Uri>() {
         Ok(uri) => match (uri.scheme_str(), uri.authority()) {
-            (Some(scheme), Some(authority)) => format!("{scheme}://{authority}"),
+            (Some(scheme), Some(authority)) => {
+                let host = authority
+                    .as_str()
+                    .rsplit_once('@')
+                    .map_or(authority.as_str(), |(_, host)| host);
+                format!("{scheme}://{host}")
+            }
             _ => value.to_string(),
         },
         Err(_) => value.to_string(),
@@ -371,6 +377,9 @@ fn rendition_origin(configured: Option<&str>, catalogue_url: &str) -> Result<Str
     let (Some(scheme), Some(authority)) = (uri.scheme_str(), uri.authority()) else {
         bail!("{NAME} is not a bare origin: {value}");
     };
+    if authority.as_str().contains('@') {
+        bail!("{NAME} must not include userinfo");
+    }
     if !matches!(scheme, "http" | "https") {
         bail!("{NAME} is not an HTTP origin: {value}");
     }
@@ -400,6 +409,36 @@ mod tests {
             match rendition_origin(None, catalogue) {
                 Ok(value) => assert_eq!(value, origin, "{catalogue}"),
                 Err(err) => panic!("{catalogue}: {err}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_default_rendition_origin_from_a_catalogue_url_with_userinfo_omits_it() {
+        match rendition_origin(None, "https://user:pass@catalogue.example.com:8443/v1") {
+            Ok(value) => assert_eq!(value, "https://catalogue.example.com:8443"),
+            Err(err) => panic!("{err}"),
+        }
+    }
+
+    #[test]
+    fn a_rendition_origin_with_userinfo_is_refused_without_echoing_a_password() {
+        for (value, secret) in [
+            ("https://user@images.example.com", None),
+            ("https://user:pass@images.example.com", Some("pass")),
+        ] {
+            match rendition_origin(Some(value), "https://catalogue.example.com") {
+                Ok(origin) => panic!("{value} was accepted as {origin}"),
+                Err(err) => {
+                    let message = err.to_string();
+                    assert!(
+                        message.contains("RUNWAY_SITE_RENDITION_ORIGIN"),
+                        "{value}: {message}"
+                    );
+                    if let Some(secret) = secret {
+                        assert!(!message.contains(secret), "{value}: {message}");
+                    }
+                }
             }
         }
     }
