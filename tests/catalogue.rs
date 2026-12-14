@@ -138,12 +138,7 @@ async fn the_season_filter_is_forwarded_alone_and_together() {
     let api = api_with_catalogue(&env, &catalogue).await;
     let user = signed_in_user(&api).await;
 
-    feed(
-        &user,
-        &api,
-        "?season_year=2026&season_term=spring_summer",
-    )
-    .await;
+    feed(&user, &api, "?season_year=2026&season_term=spring_summer").await;
     let forwarded = params(&catalogue.requests()[0]);
     assert_eq!(
         forwarded.get("season_year").map(String::as_str),
@@ -217,8 +212,16 @@ async fn an_absent_or_empty_season_filter_is_not_sent() {
 
     feed(&user, &api, "?season_year=&season_term=").await;
     let forwarded = params(&catalogue.requests()[1]);
-    assert_eq!(forwarded.get("season_year"), None, "an empty year is absent");
-    assert_eq!(forwarded.get("season_term"), None, "an empty term is absent");
+    assert_eq!(
+        forwarded.get("season_year"),
+        None,
+        "an empty year is absent"
+    );
+    assert_eq!(
+        forwarded.get("season_term"),
+        None,
+        "an empty term is absent"
+    );
 }
 
 #[tokio::test]
