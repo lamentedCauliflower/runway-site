@@ -1,10 +1,9 @@
 //! The HTTP side of `runway-site`: the `OpenAPI` document and the open
 //! account paths are public, the rest of `/api` needs a live session, and
-//! everything outside `/api` is the frontend's.
+//! everything outside `/api` is the UI, served from `ui/`.
 
 use std::sync::Arc;
 
-use axum::http::StatusCode;
 use axum::routing::{any, get, patch, post, put};
 use axum::{Json, Router, middleware};
 use utoipa::openapi::OpenApi;
@@ -18,10 +17,12 @@ use crate::me;
 use crate::openapi;
 use crate::sessions;
 use crate::state::AppState;
+use crate::ui;
 
 /// The whole backend. `/api/openapi.json`, sign-up, sign-in, verification and
 /// password reset are public; the rest of `/api` waits for a live session.
-/// Everything else is a 404 until the frontend is served from the same origin.
+/// Everything outside `/api` is the UI: a file of `ui/` by name, and `index.html`
+/// for every path whose last segment has no dot.
 pub fn router(state: Arc<AppState>) -> Router {
     let signed_in = Router::new()
         .route("/sign-out", post(sessions::sign_out))
@@ -98,7 +99,7 @@ pub fn router(state: Arc<AppState>) -> Router {
     Router::new()
         .nest("/api", api)
         .merge(api_root)
-        .fallback(not_found)
+        .fallback_service(get(ui::serve))
 }
 
 async fn document() -> Json<OpenApi> {
@@ -107,8 +108,4 @@ async fn document() -> Json<OpenApi> {
 
 async fn unauthorized() -> axum::response::Response {
     error::unauthorized()
-}
-
-async fn not_found() -> StatusCode {
-    StatusCode::NOT_FOUND
 }

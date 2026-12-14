@@ -25,6 +25,7 @@ mod settings;
 mod shutdown;
 mod state;
 mod throttle;
+mod ui;
 mod users;
 
 pub use app::router;

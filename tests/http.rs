@@ -71,21 +71,6 @@ async fn any_other_api_path_answers_401_with_a_json_error() {
 }
 
 #[tokio::test]
-async fn a_path_outside_api_is_not_served_by_the_backend() {
-    let env = fresh_env().await;
-    let api = Api::start(&env).await;
-
-    for path in ["/", "/feed", "/apiary"] {
-        let response = client()
-            .get(api.url(path))
-            .send()
-            .await
-            .expect("a request outside /api");
-        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
-    }
-}
-
-#[tokio::test]
 async fn a_setting_it_cannot_parse_exits_non_zero_and_names_it() {
     let env = fresh_env().await;
     let output = start_output(&env, &[("RUNWAY_SITE_LISTEN", "not-an-address")]).await;
