@@ -37,7 +37,7 @@ The UI lives in `ui/`: plain HTML, CSS and JavaScript modules, with no build ste
 - **Chromium** rejects `__Host-` cookies there ([crbug 40202941](https://issues.chromium.org/issues/40202941)), so sign-in does not stick.
 - **Safari** rejects `Secure` cookies on `http`.
 
-Do not open `http://127.0.0.1:<port>` instead. The site's public URL is `localhost`, and [the CSRF guard](#sign-in-the-cookie-and-the-csrf-rules) checks a request's `Origin` against it, so an unsafe request from `127.0.0.1` is refused with 403 `cross_site_request`.
+Do not open `http://127.0.0.1:<port>` instead: the site's public URL is `localhost`, so the links in the mail and [the CSRF guard](#sign-in-the-cookie-and-the-csrf-rules)'s `Origin` check name `http://localhost:<port>`.
 
 ### The sample catalogue
 
