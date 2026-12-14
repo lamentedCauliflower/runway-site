@@ -359,6 +359,28 @@ async fn an_unknown_designer_is_404() {
 }
 
 #[tokio::test]
+async fn a_cursor_the_catalogue_refuses_is_400_invalid_cursor() {
+    let env = fresh_env().await;
+    let catalogue = FakeCatalogue::start().await;
+    catalogue.refuse();
+    let api = api_with_catalogue(&env, &catalogue).await;
+    let user = signed_in_user(&api).await;
+
+    for query in ["?cursor=x", "?q=chanel&cursor=x"] {
+        let response = user
+            .client
+            .get(api.url(&format!("/api/designers{query}")))
+            .send()
+            .await
+            .expect("GET /api/designers with a refused cursor");
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{query}");
+        let body: Value = response.json().await.expect("a JSON error body");
+        assert_eq!(body["error"]["code"], "invalid_cursor", "{query}");
+    }
+    assert_eq!(catalogue.requests()[0].param("cursor"), Some("x"));
+}
+
+#[tokio::test]
 async fn a_failed_call_answers_502_and_a_timeout_504() {
     let env = fresh_env().await;
     let catalogue = FakeCatalogue::start().await;
@@ -407,6 +429,10 @@ async fn the_openapi_description_names_the_designer_paths() {
         .expect("GET /api/openapi.json");
     let document: Value = response.json().await.expect("the document");
     assert!(document["paths"]["/api/designers"].is_object());
+    assert!(
+        document["paths"]["/api/designers"]["get"]["responses"]["400"].is_object(),
+        "the Designer index declares a refused cursor"
+    );
     assert!(document["paths"]["/api/designers/{id}"].is_object());
     let detail = &document["components"]["schemas"]["DesignerDetail"]["properties"];
     assert!(detail["collections"].is_object());

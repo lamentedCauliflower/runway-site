@@ -185,7 +185,7 @@ impl FakeCatalogue {
     }
 
     /// Refuse `/v1/images` with runway's 400 for a filter value it does not
-    /// know.
+    /// know, and `/v1/designers` with its 400 for a cursor it cannot read.
     pub fn refuse(&self) {
         *self.inner.refuse.lock().expect("the refuse flag") = true;
     }
@@ -246,6 +246,18 @@ async fn designers(
     }
     if *inner.fail.lock().expect("the failure flag") {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    if *inner.refuse.lock().expect("the refuse flag") {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({
+                "error": {
+                    "code": "invalid_cursor",
+                    "message": "the cursor is not one the catalogue gave out"
+                }
+            })),
+        )
+            .into_response();
     }
     let (items, next_cursor) = inner.designers.lock().expect("the designers").clone();
     Json(json!({ "items": items, "next_cursor": next_cursor })).into_response()
