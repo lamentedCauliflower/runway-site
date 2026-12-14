@@ -69,7 +69,7 @@ export function imageList({ load, empty, end, badLink }) {
         pager.restart();
       });
     } else if (error.retryable) {
-      action = h('button', { class: 'btn go', type: 'button' }, ['Try again']);
+      action = h('button', { class: 'btn', type: 'button' }, ['Try again']);
       action.addEventListener('click', () => pager.retry());
     }
     return h('div', { class: first ? 'fail empty' : 'fail' }, [
