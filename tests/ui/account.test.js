@@ -350,7 +350,7 @@ test.describe('the account page', () => {
     await page.keyboard.press('Enter');
     const panel = page.getByRole('dialog', { name: 'Delete your account?' });
     await expect(panel).toBeVisible();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
     await expect(panel.getByRole('button', { name: 'Delete it' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(panel).toBeHidden();
