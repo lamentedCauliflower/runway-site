@@ -53,6 +53,7 @@ struct Inner {
     seasons: Mutex<Vec<Value>>,
     requests: Mutex<Vec<Recorded>>,
     fail: Mutex<bool>,
+    refuse: Mutex<bool>,
     hang: Mutex<bool>,
 }
 
@@ -80,6 +81,7 @@ impl FakeCatalogue {
             seasons: Mutex::new(Vec::new()),
             requests: Mutex::new(Vec::new()),
             fail: Mutex::new(false),
+            refuse: Mutex::new(false),
             hang: Mutex::new(false),
         });
         let listener = TcpListener::bind(("127.0.0.1", 0))
@@ -182,6 +184,12 @@ impl FakeCatalogue {
         *self.inner.fail.lock().expect("the failure flag") = true;
     }
 
+    /// Refuse `/v1/images` with runway's 400 for a filter value it does not
+    /// know.
+    pub fn refuse(&self) {
+        *self.inner.refuse.lock().expect("the refuse flag") = true;
+    }
+
     /// Answer every call only after the client's timeout.
     pub fn hang(&self) {
         *self.inner.hang.lock().expect("the hang flag") = true;
@@ -210,6 +218,18 @@ async fn images(
     }
     if *inner.fail.lock().expect("the failure flag") {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    if *inner.refuse.lock().expect("the refuse flag") {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({
+                "error": {
+                    "code": "invalid_filter",
+                    "message": "a filter value the catalogue does not know"
+                }
+            })),
+        )
+            .into_response();
     }
     let (items, next_cursor) = inner.images.lock().expect("the images").clone();
     Json(json!({ "items": items, "next_cursor": next_cursor })).into_response()

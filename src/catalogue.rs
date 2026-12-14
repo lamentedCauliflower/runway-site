@@ -3,10 +3,12 @@
 //!
 //! One Declared Client's key is read from a file at start and sent as a bearer
 //! token. A call that fails answers 502 and one that runs past the timeout
-//! answers 504; nothing is cached. The Feed's cursor is the site's own, and
-//! carries the shuffle seed and the Catalogue API's cursor so that a client
-//! only follows cursors. Every Image in a page is marked with the signed-in
-//! User's Like and the ids of their Boards that hold it, in one query.
+//! answers 504, except the Feed's filter, which the Catalogue API refuses with
+//! a 400 that is the site's own 400; nothing is cached. The Feed's cursor is
+//! the site's own, and carries the shuffle seed and the Catalogue API's cursor
+//! so that a client only follows cursors. Every Image in a page is marked with
+//! the signed-in User's Like and the ids of their Boards that hold it, in one
+//! query.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -489,13 +491,29 @@ fn failed(err: CatalogueError) -> Response {
     }
 }
 
+/// The Feed's answer to a failed Catalogue API call: a refused filter is the
+/// client's mistake, so 400, and every other failure is unchanged.
+fn feed_failed(err: CatalogueError) -> Response {
+    match err {
+        CatalogueError::Failure(StatusCode::BAD_REQUEST) => {
+            tracing::debug!("the Catalogue API refused a Feed filter");
+            error::fail(
+                StatusCode::BAD_REQUEST,
+                "invalid_filter",
+                "one of the filters is not a value the catalogue knows",
+            )
+        }
+        other => failed(other),
+    }
+}
+
 /// The Feed: the visible Images, shuffled or newest first, narrowed by the
 /// filters, with the signed-in User's marks.
 ///
 /// # Errors
-/// Returns 400 for an order, cursor or id filter it cannot read, 502 when the
-/// Catalogue API fails, 504 when it times out, and 500 when the database
-/// fails.
+/// Returns 400 for an order, cursor or id filter it cannot read, or for a
+/// filter value the Catalogue API refuses, 502 when the Catalogue API fails,
+/// 504 when it times out, and 500 when the database fails.
 #[utoipa::path(
     get,
     path = "/api/images",
@@ -510,7 +528,7 @@ fn failed(err: CatalogueError) -> Response {
     ),
     responses(
         (status = 200, description = "A page of the Feed", body = ImageList),
-        (status = 400, description = "The order, cursor or id filter cannot be read", body = ErrorBody),
+        (status = 400, description = "The order, cursor or id filter cannot be read, or a filter value is not one the catalogue knows", body = ErrorBody),
         (status = 401, description = "No live session", body = ErrorBody),
         (status = 502, description = "The Catalogue API failed", body = ErrorBody),
         (status = 504, description = "The Catalogue API timed out", body = ErrorBody),
@@ -566,22 +584,22 @@ pub async fn images(
     }
     for (name, value) in [
         ("designer", designer.map(|id| id.to_string())),
-        ("category", query.category),
-        ("gender", query.gender),
+        ("category", non_empty(query.category)),
+        ("gender", non_empty(query.gender)),
         ("city", city.map(|id| id.to_string())),
     ] {
         if let Some(value) = value {
             params.push((name, value));
         }
     }
-    let kind = query.kind.as_deref().unwrap_or(DEFAULT_KIND);
+    let kind = non_empty(query.kind).unwrap_or_else(|| DEFAULT_KIND.to_string());
     if kind != "all" {
-        params.push(("kind", kind.to_string()));
+        params.push(("kind", kind));
     }
 
     let page: ImageList = match state.catalogue.get("/v1/images", &params).await {
         Ok(page) => page,
-        Err(err) => return failed(err),
+        Err(err) => return feed_failed(err),
     };
     let mut page = page;
     match mark(&state, session.user_id, &mut page.items).await {
@@ -1255,6 +1273,12 @@ async fn mark_covers<'a>(
     Ok(())
 }
 
+/// An empty filter value is absent: a GET form sends an unset control as `""`,
+/// and the Catalogue API would refuse it.
+fn non_empty(value: Option<String>) -> Option<String> {
+    value.filter(|value| !value.is_empty())
+}
+
 /// Reads an id filter, treating an empty value as absent.
 fn id_filter(name: &str, value: Option<&str>) -> Result<Option<i64>, Response> {
     match value {
@@ -1305,7 +1329,46 @@ fn malformed_cursor() -> Response {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
+
     use super::*;
+
+    /// Collects a subscriber's output, so a test can read the log.
+    struct LogBuf(Arc<Mutex<Vec<u8>>>);
+
+    impl std::io::Write for LogBuf {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().expect("the log").extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_refused_filter_is_400_and_not_logged_as_a_failure() {
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_max_level(tracing::Level::TRACE)
+            .with_writer({
+                let log = Arc::clone(&log);
+                move || LogBuf(Arc::clone(&log))
+            })
+            .finish();
+
+        let response = tracing::subscriber::with_default(subscriber, || {
+            feed_failed(CatalogueError::Failure(StatusCode::BAD_REQUEST))
+        });
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+        let log = log.lock().expect("the log");
+        let log = String::from_utf8(log.clone()).expect("the log is UTF-8");
+        assert!(log.contains("refused a Feed filter"), "{log}");
+        assert!(!log.contains("the Catalogue API failed"), "{log}");
+    }
 
     #[test]
     fn the_key_is_redacted() {
