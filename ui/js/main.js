@@ -46,7 +46,12 @@ setUnauthorizedHandler(() => {
 
 // `signOut` never throws: the User is signed out here whichever way it went.
 onSignOut(() => {
-  signOut().then(() => navigate('/sign-in'));
+  signOut()
+    .then(() => navigate('/sign-in'))
+    .catch((error) => {
+      console.error(error);
+      main.replaceChildren(failure(asApiError(error), render).node);
+    });
 });
 
 let latest = 0;
