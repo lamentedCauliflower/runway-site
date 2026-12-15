@@ -78,7 +78,7 @@ export function imageList({ load, empty, end, badLink, restored }) {
   const root = h('section', { class: 'images' }, [view.node, tail]);
   const before = isSnapshot(restored) ? restored : undefined;
   /** The Image the User last opened from this list, which Back puts focus on. @type {string | undefined} */
-  let opened;
+  let opened = before?.opened;
   root.addEventListener(
     'click',
     (event) => {
@@ -203,7 +203,7 @@ export function imageList({ load, empty, end, badLink, restored }) {
 
   /** Puts focus on the Image the User opened, when the list is drawn again. */
   function restoreFocus() {
-    const id = before?.opened;
+    const id = opened;
     if (!id) return false;
     const link = view.node.querySelector(`[data-id="${CSS.escape(id)}"] a.pic`);
     if (!(link instanceof HTMLElement)) return false;

@@ -85,35 +85,47 @@ function ids(page) {
 const scrolled = (page) => page.evaluate(() => Math.round(scrollY));
 
 /**
- * Scrolls to the end, until every Image has come, then to the `n`-th Image, and
- * waits for the scroll to settle.
+ * Scrolls to the end, until every Image has come and the page's bottom is
+ * reached, and waits for the scroll to settle. Where the Images sit in the
+ * Grid depends on the shuffle, so nothing here assumes where one is.
  *
  * @param {Page} page
  * @param {number} count How many Images there are.
- * @param {number} n
  */
-async function scrollTo(page, count, n) {
+async function scrollToEnd(page, count) {
   await expect
     .poll(async () => {
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       return page.locator('.items > [data-id]').count();
     })
     .toBe(count);
-  await page
-    .locator('.items > [data-id]')
-    .nth(n)
-    .evaluate((node) => {
-      node.scrollIntoView({ block: 'start' });
-    });
   let last = Number.NaN;
   await expect
     .poll(async () => {
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       const now = await scrolled(page);
-      const settled = now === last && now > 300;
+      const settled = now === last && now > 0;
       last = now;
       return settled;
     })
     .toBe(true);
+}
+
+/**
+ * The `data-id` of an Image whose picture is on screen now, to open it.
+ *
+ * @param {Page} page
+ */
+async function onScreen(page) {
+  const id = await page.locator('.items > [data-id] a.pic').evaluateAll((links) => {
+    const link = links.findLast((node) => {
+      const box = node.getBoundingClientRect();
+      return box.top >= 0 && box.bottom <= innerHeight;
+    });
+    return link?.closest('[data-id]')?.getAttribute('data-id') ?? null;
+  });
+  expect(id).not.toBeNull();
+  return String(id);
 }
 
 test.describe('Back to a list', () => {
@@ -136,7 +148,7 @@ test.describe('Back to a list', () => {
       await page.goto('/');
       await page.getByRole('button', { name: button, exact: true }).click();
       await expect(page.locator(items)).toBeVisible();
-      await scrollTo(page, 10, 6);
+      await scrollToEnd(page, 10);
       const order = await ids(page);
       // Where the User leaves the list: a click may still scroll its link into view.
       await page.evaluate(() => {
@@ -146,13 +158,13 @@ test.describe('Back to a list', () => {
       });
       const asked = requests.length;
 
-      const opened = order[6];
+      const opened = await onScreen(page);
       await page.locator(`[data-id="${opened}"] a.pic`).click();
       await expect(page).toHaveURL(`/images/${opened}`);
       const at = await page.evaluate(
         () => /** @type {Window & { leftAt?: number }} */ (window).leftAt,
       );
-      expect(at).toBeGreaterThan(300);
+      expect(at).toBeGreaterThan(0);
       await page.goBack();
 
       await expect(page).toHaveURL('/');
@@ -173,6 +185,7 @@ test.describe('Back to a list', () => {
       await expect(page.locator('.items > [data-id]')).toHaveCount(10);
       expect(await ids(page)).toEqual(order);
       await expect.poll(() => scrolled(page)).toBe(at);
+      await expect(page.locator(`[data-id="${opened}"] a.pic`)).toBeFocused();
       expect(requests).toHaveLength(asked);
     });
   }
@@ -238,7 +251,7 @@ test.describe('Back to a list', () => {
   test('opening the Feed from the dock starts a new shuffle, at the top', async ({ page }) => {
     const requests = await shuffled(page, 4);
     await page.goto('/');
-    await scrollTo(page, 10, 6);
+    await scrollToEnd(page, 10);
     const order = await ids(page);
     const opens = () => requests.filter((url) => !url.searchParams.get('cursor')).length;
     const before = opens();
