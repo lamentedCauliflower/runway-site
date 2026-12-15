@@ -11,7 +11,7 @@ import { saysOf } from './words.js';
 
 const EVENT = 'runway:mark';
 
-/** How the User last set each Image. @type {Map<number, { liked: boolean, calls: number }>} */
+/** How the User last set each Image, how many calls wait on it, and what the API last confirmed. @type {Map<number, { liked: boolean, calls: number, confirmed: boolean }>} */
 const marks = new Map();
 /** The Images the site has shown, which the failure message names. @type {Map<number, import('./catalogue.js').ImageItem>} */
 const known = new Map();
@@ -40,7 +40,9 @@ export function seen(images) {
   for (const image of images) {
     known.set(image.id, image);
     const mark = marks.get(image.id);
-    if (!mark || mark.calls === 0) marks.set(image.id, { liked: image.liked, calls: 0 });
+    if (!mark || mark.calls === 0) {
+      marks.set(image.id, { liked: image.liked, calls: 0, confirmed: image.liked });
+    }
   }
 }
 
@@ -56,7 +58,7 @@ export function isLiked(image) {
 /** @param {number} id @param {boolean} liked */
 function set(id, liked) {
   const mark = marks.get(id);
-  marks.set(id, { liked, calls: mark?.calls ?? 0 });
+  marks.set(id, { liked, calls: mark?.calls ?? 0, confirmed: mark?.confirmed ?? liked });
   announce(id, liked);
 }
 
@@ -72,22 +74,29 @@ export function toggleLike(id) {
   if (!image) return Promise.resolve();
   const was = isLiked(image);
   const now = !was;
-  const mark = marks.get(id) ?? { liked: was, calls: 0 };
-  marks.set(id, { liked: now, calls: mark.calls + 1 });
+  const mark = marks.get(id) ?? { liked: was, calls: 0, confirmed: was };
+  marks.set(id, { ...mark, liked: now, calls: mark.calls + 1 });
   announce(id, now);
 
   const send = async () => {
+    /** @type {unknown} */
+    let failure;
     try {
       await api(now ? 'PUT' : 'DELETE', `/images/${id}/like`);
     } catch (error) {
-      // Roll back only what this call changed: a later change of the User's stands.
-      const last = marks.get(id);
-      if (last && last.calls === 1 && last.liked === now) set(id, was);
-      say(`${lookName(image)} isn’t ${now ? 'Liked' : 'un-Liked'}. ${saysOf(asApiError(error))}`);
-    } finally {
-      const current = marks.get(id);
-      if (current) current.calls -= 1;
+      failure = error;
     }
+    const current = marks.get(id);
+    if (current) {
+      current.calls -= 1;
+      if (failure === undefined) current.confirmed = now;
+    }
+    if (failure === undefined) return;
+    // Back to what the API last confirmed, unless a later call of the User's is still to answer.
+    if (current && current.calls === 0 && current.liked !== current.confirmed) {
+      set(id, current.confirmed);
+    }
+    say(`${lookName(image)} isn’t ${now ? 'Liked' : 'un-Liked'}. ${saysOf(asApiError(failure))}`);
   };
   const done = (queue.get(id) ?? Promise.resolve()).then(send);
   queue.set(id, done);

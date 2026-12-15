@@ -6,7 +6,7 @@
 
 import { h } from './dom.js';
 import { createGrid } from './grid.js';
-import { say } from './frame.js';
+import { hush, say } from './frame.js';
 import { timer } from './loading.js';
 import { isLiked, onMark, seen, toggleLike } from './marks.js';
 import { createOneAtATime } from './one-at-a-time.js';
@@ -99,7 +99,10 @@ export function imageList({ load, empty, end, badLink, onlyLiked = false }) {
         view.remove(id);
         say(`${lookName(image)} by ${image.collection.designer.name} left your Likes.`, {
           label: 'Like it again',
-          run: () => void toggleLike(id),
+          run: () => {
+            hush();
+            void toggleLike(id);
+          },
         });
       } else if (liked && left.has(id)) {
         const back = left.get(id);

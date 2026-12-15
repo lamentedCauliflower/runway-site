@@ -294,6 +294,51 @@ main:has(~ #dock:not([hidden])) .door {
   font-weight: 700;
 }
 
+.shot {
+  .pic {
+    display: block;
+    block-size: calc(100% - var(--cap));
+    background: var(--unexposed);
+
+    &:hover {
+      background: var(--unexposed);
+    }
+  }
+  img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+  /* The Designer and the Collection show on hover and on focus. */
+  .over {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 8px 8px 9px;
+    font-size: 13px;
+    font-weight: 600;
+    background: var(--card);
+    opacity: 0;
+    pointer-events: none;
+  }
+  &:hover .over,
+  &:focus-within .over {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .who {
+    font-size: 14px;
+    font-weight: 800;
+  }
+  .acts {
+    margin-block-start: 8px;
+  }
+  .btn {
+    padding: 4px 10px;
+    font-size: 13px;
+  }
+}
+
 /* ---------- the dock ---------- */
 
 #dock {
@@ -421,51 +466,6 @@ main:has(~ #dock:not([hidden])) .door {
     inline-size: var(--w);
     block-size: var(--h);
     transform: translate(var(--x), var(--y));
-  }
-}
-
-.shot {
-  .pic {
-    display: block;
-    block-size: calc(100% - var(--cap));
-    background: var(--unexposed);
-
-    &:hover {
-      background: var(--unexposed);
-    }
-  }
-  img {
-    display: block;
-    inline-size: 100%;
-    block-size: 100%;
-    object-fit: cover;
-  }
-  /* The Designer and the Collection show on hover and on focus. */
-  .over {
-    position: absolute;
-    inset: auto 0 0;
-    padding: 8px 8px 9px;
-    font-size: 13px;
-    font-weight: 600;
-    background: var(--card);
-    opacity: 0;
-    pointer-events: none;
-  }
-  &:hover .over,
-  &:focus-within .over {
-    opacity: 1;
-    pointer-events: auto;
-  }
-  .who {
-    font-size: 14px;
-    font-weight: 800;
-  }
-  .acts {
-    margin-block-start: 8px;
-  }
-  .btn {
-    padding: 4px 10px;
-    font-size: 13px;
   }
 }
 

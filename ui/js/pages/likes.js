@@ -7,6 +7,8 @@ import { h } from '../dom.js';
 import { imageList } from '../image-list.js';
 
 /**
+ * The My Likes page: the User's Liked Images in a list of the two views.
+ *
  * @returns {import('../router.js').Page}
  */
 export function likesPage() {

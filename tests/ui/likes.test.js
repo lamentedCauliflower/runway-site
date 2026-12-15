@@ -120,6 +120,34 @@ test.describe('Like and un-Like', () => {
     expect(await likedIds(page)).toEqual([]);
   });
 
+  test('two quick toggles that both fail leave the mark as the API has it', async ({ page }) => {
+    /** @type {(() => void)[]} */
+    const held = [];
+    await page.route('**/api/images/*/like', async (route) => {
+      await new Promise((resolve) => held.push(() => resolve(undefined)));
+      await route.fulfill({
+        status: 500,
+        json: { error: { code: 'internal', message: 'it broke' } },
+      });
+    });
+    const shot = page.locator('.shot').first();
+    const like = shot.locator('.like');
+    await shot.hover();
+    await like.click();
+    await expect(like).toHaveAttribute('aria-pressed', 'true');
+    await like.click();
+    await expect(like).toHaveAttribute('aria-pressed', 'false');
+    // Both calls are answered with a failure, one after the other.
+    await expect.poll(() => held.length).toBe(1);
+    held[0]();
+    await expect.poll(() => held.length).toBe(2);
+    held[1]();
+    await expect(status(page)).toContainText('isn’t un-Liked');
+    await expect(like).toHaveAttribute('aria-pressed', 'false');
+    await expect(shot.locator('.marks')).toBeHidden();
+    expect(await likedIds(page)).toEqual([]);
+  });
+
   test('a failing un-Like is rolled back too', async ({ page }) => {
     const shot = page.locator('.shot').first();
     const like = shot.locator('.like');
@@ -206,6 +234,8 @@ test.describe('My Likes', () => {
       await status(page).getByRole('button', { name: 'Like it again' }).click();
       await expect(page.locator(item)).toHaveCount(3);
       expect(await listed(page)).toEqual([c, b, a].map(String));
+      // The undo goes once it has been used: pressing again would un-Like it.
+      await expect(status(page).getByRole('button', { name: 'Like it again' })).toHaveCount(0);
       await expect(page.locator(`${item}[data-id="${b}"] .like`)).toHaveAttribute(
         'aria-pressed',
         'true',
