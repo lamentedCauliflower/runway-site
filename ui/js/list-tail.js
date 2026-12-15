@@ -9,10 +9,12 @@ import { curve, failTitle, saysOf } from './words.js';
 /** How far below the screen the end of the list may be before the next page loads, in pixels. */
 const NEAR = 1600;
 
+/** @typedef {{ title: string, text: string }} Words */
+
 /**
  * @typedef {object} TailOptions
- * @property {{ title: string, text: string }} empty What an empty list says.
- * @property {string} end What the end of the list says.
+ * @property {Words | ((shown: number) => Words | string)} empty What an empty list says, given how many Images the list holds; a string is a line of the end, for a list that holds none but is not without Saves.
+ * @property {string | ((shown: number) => string)} end What the end of the list says, given how many Images the list holds.
  * @property {{ href: string, text: string }} badLink Where a wrong link goes instead.
  * @property {() => number} [count] How many Images the list holds now, which can be fewer than the pager loaded.
  * @property {() => void} startAgain Clears what was drawn and starts from the first page.
@@ -22,7 +24,7 @@ const NEAR = 1600;
  * @param {string} title
  * @param {string} text
  */
-function bigWords(title, text) {
+export function bigWords(title, text) {
   return h('div', { class: 'empty' }, [curve(title, 'p'), h('p', { class: 'text' }, [text])]);
 }
 
@@ -38,6 +40,16 @@ export function listTail({ empty, end, badLink, count, startAgain }, pager) {
   /** @type {import('./pager.js').PagerState | undefined} */
   let last;
   const size = count ?? (() => last?.count ?? 0);
+
+  /** @param {string | ((shown: number) => string)} words */
+  const endLine = (words) =>
+    h('p', { class: 'end' }, [typeof words === 'function' ? words(size()) : words]);
+
+  /** What an empty list shows. */
+  function emptyWords() {
+    const words = typeof empty === 'function' ? empty(size()) : empty;
+    return typeof words === 'string' ? endLine(words) : bigWords(words.title, words.text);
+  }
 
   /** @param {import('./pager.js').PagerState} state */
   function failed({ error, count, cursor }) {
@@ -72,9 +84,7 @@ export function listTail({ empty, end, badLink, count, startAgain }, pager) {
     last = state;
     if (state.status === 'loading') return node.replaceChildren(timer());
     if (state.status === 'ended') {
-      return node.replaceChildren(
-        size() ? h('p', { class: 'end' }, [end]) : bigWords(empty.title, empty.text),
-      );
+      return node.replaceChildren(size() ? endLine(end) : emptyWords());
     }
     if (state.status === 'failed' && state.error) return node.replaceChildren(failed(state));
     node.replaceChildren();

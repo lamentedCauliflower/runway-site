@@ -51,6 +51,26 @@ export function hush() {
   status.replaceChildren();
 }
 
+/** @type {string | null} */
+let waiting = null;
+
+/**
+ * Says something once the page the User is going to is on screen, which
+ * clears the line as it arrives.
+ *
+ * @param {string} text
+ */
+export function sayOnArrival(text) {
+  waiting = text;
+}
+
+/** The page has changed: clears the status line, then says what waited for it. */
+export function arrive() {
+  hush();
+  if (waiting !== null) say(waiting);
+  waiting = null;
+}
+
 /**
  * Puts a page's own line above the places, or clears it.
  *

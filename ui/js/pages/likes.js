@@ -2,9 +2,10 @@
 // Image un-Liked here leaves the list, and the dock offers to put it back.
 
 import { api } from '../api.js';
-import { asImagesPage } from '../catalogue.js';
+import { asImagesPage, lookName } from '../catalogue.js';
 import { h } from '../dom.js';
 import { imageList } from '../image-list.js';
+import { isLiked, onMark, toggleLike } from '../marks.js';
 
 /**
  * The My Likes page: the User's Liked Images in a list of the two views.
@@ -21,7 +22,13 @@ export function likesPage({ restored }) {
     },
     end: 'That’s every Like.',
     badLink: { href: '/likes', text: 'Open your Likes from the newest' },
-    onlyLiked: true,
+    holds: {
+      is: isLiked,
+      on: (run, signal) => onMark(({ id }) => run(id), signal),
+      left: (image) => `${lookName(image)} by ${image.collection.designer.name} left your Likes.`,
+      again: 'Like it again',
+      restore: (id) => void toggleLike(id),
+    },
     restored,
   });
 

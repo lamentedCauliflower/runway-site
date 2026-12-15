@@ -276,7 +276,7 @@ export function showName(image) {
  */
 
 /** @param {unknown} value @returns {value is ImageItem | null} */
-const isCover = (value) => value === null || isImage(value);
+export const isCover = (value) => value === null || isImage(value);
 
 /** @param {unknown} value @returns {value is DesignerItem} */
 const isDesignerItem = (value) =>
