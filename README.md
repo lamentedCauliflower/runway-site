@@ -4,7 +4,7 @@ Pinterest-like site for fashion designers on the runway catalogue: Users, Likes 
 
 This repository is the site's backend: a JSON API under `/api` and the UI at `/`, both served by the one binary, with its Postgres schema, a NixOS module and a devenv stack. Nobody builds a separate frontend server. Its words (User, Verified, Disabled, Like, Board, Save, Feed, and runway's Designer, Collection, Season, Image, Rendition, Client) are those of [GLOSSARY.md](GLOSSARY.md).
 
-Contents: [developing](#developing-with-devenv), [testing the UI](#testing-the-ui), [settings](#settings), [deploying beside runway](#deploying-beside-runway), [the API](#the-api), [the password blocklist](#the-password-blocklist), [testing the schema](#testing-the-schema) and [adding a test](#adding-a-test).
+Contents: [developing](#developing-with-devenv), [working on the UI](#working-on-the-ui), [settings](#settings), [deploying beside runway](#deploying-beside-runway), [the API](#the-api), [the password blocklist](#the-password-blocklist), [testing the schema](#testing-the-schema) and [adding a test](#adding-a-test).
 
 ## Developing with devenv
 
@@ -17,7 +17,7 @@ Contents: [developing](#developing-with-devenv), [testing the UI](#testing-the-u
 - **Mailpit** on `127.0.0.1:8025`, with SMTP on `127.0.0.1:1025`. Every mail the site sends is caught there and nothing leaves the machine.
 - **`runway-api`** from runway's flake on `127.0.0.1:8080` (the Catalogue API) and `127.0.0.1:8081` (the Admin Console). It applies runway's migrations and creates the bucket at start. It is declared one Client, `runway-site`, whose fixed, documented dev key is `cnVud2F5LXNpdGUtZGV2LWtleS0wMTIzNDU2Nzg5YWI` (runway's ADR 0013); the site reads it from `RUNWAY_SITE_CATALOGUE_KEY_FILE`.
 - **The sample catalogue**, once, before the site starts, unless the crawl below is opted in: see below.
-- **`runway-site`** on `127.0.0.1:8082`, serving the UI and the API, with its public URL set to `http://localhost:8082`: see [the UI and the browser](#the-ui-and-the-browser).
+- **`runway-site`** on `127.0.0.1:8082`, serving the UI and the API, with its public URL set to `http://localhost:8082`: see [running the UI](#running-the-ui).
 
 By default no runway Worker runs, and nothing reaches firstVIEW.
 
@@ -26,18 +26,6 @@ devenv up       # or `devenv up -d` in the background, then `devenv down`
 ```
 
 The data lives in `.devenv/state/`, so it survives a restart; remove that directory, with the stack stopped, for a fresh start. There is no Docker.
-
-### The UI and the browser
-
-The UI lives in `ui/`: plain HTML, CSS and JavaScript modules, with no build step ([ADR 0005](docs/adr/0005-ui-is-plain-javascript-modules-served-from-the-binary.md)). The backend serves it at `/`, beside the API under `/api`, from one origin. A release build has `ui/` built into the binary; a debug build, which `devenv up` runs, reads it from disk on each request, so a reload shows an edit without recompiling.
-
-`devenv up` serves the UI and the API at `http://localhost:<port>`, the first free port from 8082 (`8082` unless it is taken), and the links in the mail in Mailpit point there. Open that exact address in **Firefox**, and develop and test in Firefox. The session cookie is `Secure` and `__Host-` prefixed, and over `http` only Firefox keeps it on `localhost`:
-
-- **Firefox** accepts `Secure` and `__Host-` cookies on `http://localhost`.
-- **Chromium** rejects `__Host-` cookies there ([crbug 40202941](https://issues.chromium.org/issues/40202941)), so sign-in does not stick.
-- **Safari** rejects `Secure` cookies on `http`.
-
-Do not open `http://127.0.0.1:<port>` instead: the site's public URL is `localhost`, so the links in the mail and [the CSRF guard](#sign-in-the-cookie-and-the-csrf-rules)'s `Origin` check name `http://localhost:<port>`.
 
 ### The sample catalogue
 
@@ -68,7 +56,7 @@ To design against real photographs, opt in to runway's Worker crawling firstVIEW
 
 ### The manual check
 
-With the stack up, sign up, read the verification mail in Mailpit, verify, sign in, and the Feed lists the sample Images with Rendition URLs that load in a browser. Open `http://localhost:8082` in Firefox (the port `devenv up` printed, if 8082 was taken): the UI has sign-in, the site's frame and a place for each page still to come; the API steps below do the rest.
+With the stack up, open `http://localhost:8082` in Firefox (the port `devenv up` printed, if 8082 was taken), sign up on the sign-up page, read the verification mail in Mailpit at `http://127.0.0.1:8025`, open its link, and sign in: the Feed lists the sample Images in the Grid, and each can be Liked and Saved to a Board. See [Working on the UI](#working-on-the-ui). The same steps against the API alone, with no UI:
 
 ```sh
 curl -sS -X POST http://localhost:8082/api/sign-up -H 'content-type: application/json' \
@@ -84,21 +72,61 @@ The API's paths and bodies are in the site's OpenAPI description at `http://loca
 
 The devenv shell exports the settings that point the site at the stack: `RUNWAY_SITE_DATABASE_URL`, `RUNWAY_SITE_LISTEN` (`127.0.0.1:8082`) and `RUNWAY_SITE_PUBLIC_URL` (`http://localhost:8082`), `RUNWAY_SITE_CATALOGUE_URL` (`http://127.0.0.1:8080`), `RUNWAY_SITE_CATALOGUE_KEY_FILE` (the dev key above, which is not a secret), and `RUNWAY_SITE_SMTP_HOST`, `RUNWAY_SITE_SMTP_PORT` and `RUNWAY_SITE_SMTP_TLS` (Mailpit, no TLS). The `site` process also sets `RUNWAY_SITE_CATALOGUE_TIMEOUT_MS=30000`, because a dev database on a slow disk can answer the Feed in seconds. Every other setting keeps its default from [Settings](#settings). Each process takes the first free port from 8080, 8081 or 8082, so its port differs when one is taken.
 
-`devenv test` starts Postgres, RustFS and Mailpit, `runway-api`, the sample catalogue and the `site` (with its per-IP rate limit raised to 100000, so the browser suite does not meet a 429), but no Worker, and runs in order: `cargo fmt --check`, `cargo clippy --all-targets --all-features`, `cargo doc --no-deps` (warnings denied), `cargo test --all-features`, `tsc --noEmit`, `biome ci --error-on-warnings`, the Playwright suite (Firefox only) against that stack, `nix run .#schema-test`, `nix run .#sample-catalogue-test`, `nix fmt -- --ci`, `statix check .`, `deadnix --fail .` and `nix flake check`. See [Testing the UI](#testing-the-ui).
+`devenv test` starts Postgres, RustFS and Mailpit, `runway-api`, the sample catalogue and the `site` (with its per-IP rate limit raised to 100000, so the browser suite does not meet a 429), but no Worker, and runs in order: `cargo fmt --check`, `cargo clippy --all-targets --all-features`, `cargo doc --no-deps` (warnings denied), `cargo test --all-features`, `tsc --noEmit`, `biome ci --error-on-warnings`, the Playwright suite (Firefox only) against that stack, `nix run .#schema-test`, `nix run .#sample-catalogue-test`, `nix fmt -- --ci`, `statix check .`, `deadnix --fail .` and `nix flake check`. See [the checks](#the-checks).
 
+## Working on the UI
 
-### Testing the UI
+For a developer who has not seen the UI before: where it is, how to run it, the three checks and how the browser tests reach the states they need.
 
-The checks are `tsc --noEmit` (JSDoc types, `allowJs` and `checkJs`), `biome ci --error-on-warnings` and the Playwright suite in `tests/ui/`, and `devenv test` runs all three. The toolchain is from nixpkgs (`typescript`, `biome`, `playwright-test` with the matching `playwright-driver.browsers`), so there is no `package.json` and no `node_modules`; `enterShell` links `.playwright-modules` (git ignores it) to Playwright's modules so `tsc` can type the tests too. Run them by hand in the devenv shell:
+- [Where it lives](#where-the-ui-lives)
+- [Running it](#running-the-ui)
+- [The checks](#the-checks)
+- [How the tests reach their states](#how-the-tests-reach-their-states)
+- [The reference](#the-reference)
+
+### Where the UI lives
+
+The UI is in `ui/`: plain HTML, CSS and JavaScript modules that the browser runs as they are written, with no build step ([ADR 0005](docs/adr/0005-ui-is-plain-javascript-modules-served-from-the-binary.md)). Types are JSDoc, checked by `tsc`. The backend serves it at `/`, beside the API under `/api`, from one origin. A release build has `ui/` built into the binary; a debug build, which `devenv up` runs, reads it from disk on each request, so a reload shows an edit without recompiling.
+
+- `ui/index.html` and `ui/style.css` are the page and its one stylesheet; `ui/fonts/` holds Anybody, under the SIL Open Font License.
+- `ui/js/main.js` is the entry and its routes, `ui/js/router.js` the router (the History API), and `ui/js/api.js` the one way the UI calls `/api`.
+- `ui/js/pages/` has one module per page: the Feed, the Designers and a Designer, a Collection, an Image, My Likes, My Boards and a Board, the account, and the account pages reached from mail and from sign-in.
+- The rest of `ui/js/` is what pages share: the Grid (`grid.js`) and One at a time (`one-at-a-time.js`) with the switch between them (`views.js`), the Like and Save marks (`marks.js`), the Save panel (`save-panel.js`) and the dock (`frame.js`).
+
+The backend answers every path outside `/api` with the file of that name, or with `index.html` when the last segment has no dot, so a deep link and a link in mail open their page.
+
+### Running the UI
+
+`devenv up` runs the site with its stack (see [Developing with devenv](#developing-with-devenv)), and serves the UI and the API at `http://localhost:<port>`, the first free port from 8082 (`8082` unless it is taken). Open that exact address in **Firefox**, and develop and test in Firefox. The session cookie is `Secure` and `__Host-` prefixed, and over `http` only Firefox keeps it on `localhost`:
+
+- **Firefox** accepts `Secure` and `__Host-` cookies on `http://localhost`.
+- **Chromium** rejects `__Host-` cookies there ([crbug 40202941](https://issues.chromium.org/issues/40202941)), so sign-in does not stick.
+- **Safari** rejects `Secure` cookies on `http`.
+
+Do not open `http://127.0.0.1:<port>` instead: the site's public URL is `localhost`, so the links in the mail and [the CSRF guard](#sign-in-the-cookie-and-the-csrf-rules)'s `Origin` check name `http://localhost:<port>`. The links in the mail in Mailpit (`http://127.0.0.1:8025`) point at `localhost` too.
+
+Edit a file in `ui/` and reload. A browser revalidates the files by ETag, so a reload shows the change. Sign up as in [the manual check](#the-manual-check), or through the UI's own sign-up page and the verification link in Mailpit, to see the Feed, the Grid and One at a time, Likes, Saves and Boards on the sample catalogue.
+
+### The checks
+
+Three checks cover the UI, and `devenv test` runs all three, in this order, after `cargo test`:
+
+- `tsc --noEmit` types `ui/`, `tests/ui/` and `playwright.config.js` (`tsconfig.json`: `allowJs` and `checkJs`, strict).
+- `biome ci --error-on-warnings` lints and checks the format of the same files and of `ui/**/*.css` and `ui/**/*.html` (`biome.json`).
+- `playwright test` runs the browser suite in `tests/ui/` in Firefox, against the real stack.
+
+All three come from nixpkgs through devenv (`typescript`, `biome` and `playwright-test` with the matching `playwright-driver.browsers`), so there is no `package.json` and no `node_modules`. `enterShell` links `.playwright-modules` (git ignores it) to Playwright's modules, so that `tsc` can type the tests too.
+
+`devenv test` starts the stack itself (Postgres, RustFS, Mailpit, `runway-api`, the sample catalogue and the site, but no Worker), waits for the site, and runs the suite with `RUNWAY_SITE_TEST_URL`, `RUNWAY_ADMIN_TEST_URL`, `MAILPIT_TEST_URL` and `RUNWAY_ADMIN_TEST_PASSWORD` set to the ports it was given. In that run the site's per-IP rate limit is raised to 100000 and Argon2's costs are cheap, so the suite does not meet a 429 and every sign-up is quick. To run a check alone, in the devenv shell:
 
 ```sh
 devenv shell -- tsc --noEmit
 devenv shell -- biome ci --error-on-warnings
-devenv up -d    # the suite needs the stack; add the rate limit below to devenv.local.nix first
+devenv up -d    # the browser suite needs the stack; add the limits below to devenv.local.nix first
 devenv shell -- playwright test
 ```
 
-The suite runs in Firefox only, against the real stack: runway-api, the sample catalogue, Mailpit and the site. It reads the site's address from `RUNWAY_SITE_TEST_URL` (default `http://localhost:8082`), and `devenv test` sets it with `RUNWAY_ADMIN_TEST_URL`, `MAILPIT_TEST_URL` and `RUNWAY_ADMIN_TEST_PASSWORD`. Under `devenv up` the site keeps the default limit of 20 requests a minute to each account endpoint from one IP, which the suite exceeds; to run it there, put this in `devenv.local.nix`. The Argon2 costs are cheap because the debug build hashes in about 5 s with the defaults, and every test signs up and signs in, which would outrun Playwright's timeouts:
+Under `devenv up` the site keeps its default limit of 20 requests a minute to each account endpoint from one IP, which the suite exceeds, and the debug build hashes a password in about 5 s with the default costs, which outruns Playwright's timeouts. To run the suite there, put this in `devenv.local.nix`, which git ignores, and restart the stack:
 
 ```nix
 { ... }:
@@ -112,11 +140,47 @@ The suite runs in Firefox only, against the real stack: runway-api, the sample c
 }
 ```
 
-`tests/ui/support.js` is what tests share:
+**One Playwright test alone**, with the stack up: name a file, and a test's title with `-g` (a part of the title is enough), and one project:
 
-- `newUser(request, { verified, disabled })` signs a User up with an address of their own, reads the verification mail from Mailpit's HTTP API and verifies; `verified: false` stops before that, and `disabled: true` runs `runway-site disable-user`.
-- `tokenFromMail(request, email, n)` is the token in the link of the n-th mail to an address.
-- `setImageHidden(request, imageId, hidden)` Hides or unhides an Image through runway's Admin Console API, signing in as the dev Admin that `devenv.nix` declares to `runway-api`. The Image is Hidden for every test while it is, so a test that Hides one must put it back.
+```sh
+devenv shell -- playwright test tests/ui/likes.test.js
+devenv shell -- playwright test tests/ui/likes.test.js -g 'part of a title' --project=firefox
+devenv shell -- playwright test --list    # every test, by file and title
+```
+
+There are two projects in `playwright.config.js`, both Firefox: `firefox` runs every file but the phone walk on a desktop, and `phone` runs `tests/ui/phone.test.js` at 360 × 800 by touch. The suite reads the site's address from `RUNWAY_SITE_TEST_URL` (default `http://localhost:8082`): set it when the site took another port, and set `RUNWAY_ADMIN_TEST_URL` (default `http://127.0.0.1:8081`) and `MAILPIT_TEST_URL` (default `http://127.0.0.1:8025`) likewise.
+
+### How the tests reach their states
+
+A test drives the browser against the real stack and gets to a state the way a person or the Operator would, and fakes the network only where the stack cannot fail on demand. `tests/ui/support.js` is what tests share:
+
+- **A User of their own.** `newUser(request, { verified, disabled })` signs a User up with an address no other test uses, reads the verification mail from Mailpit's HTTP API (`/api/v1/search` and `/api/v1/message/<id>`) and verifies it, so a new User has no Likes and no Boards, which is the empty state. `verified: false` stops before the mail, and `disabled: true` runs `target/debug/runway-site disable-user` (`RUNWAY_SITE_TEST_BINARY` names another binary), as the Operator would. `tokenFromMail` and `linkFromMail` give the token, or the whole link, of the n-th mail to an address, for the pages a mail link opens.
+- **Signed in.** `signedIn(page, account)` signs in through the sign-in page's own form and waits for the dock.
+- **An Image Hidden.** `setImageHidden(request, imageId, hidden)` Hides or unhides an Image through runway's Admin Console API, signing in as the dev Admin (`dev`, password `runway-dev-password`) that `devenv.nix` declares to `runway-api`. The Image is Hidden for every test while it is, so a test that Hides one puts it back, in a `finally`.
+- **A fault.** Where the stack cannot fail on demand, a test intercepts the route with `page.route`: `route.fulfill({ status: 502 })` for a catalogue error, `route.abort()` for a network error, a handler that never answers for a call that is slow, and an answer built from the real one (`route.fetch()`) where a page needs a shuffle it can follow or a short page. `tests/ui/api-client.test.js`, `tests/ui/back.test.js` and `tests/ui/designers.test.js` have examples.
+- **Every page.** `pagesOfTheSite(page)` makes a Board with an Image Saved to it and Liked, and lists every page a signed-in User reaches, for the keyboard, phone and accessibility walks; `drawn(page, entry)` waits until a page's list is on the screen before a walk inspects it.
+
+A new test file is `tests/ui/<name>.test.js`: it uses `support.js` for its Users and signs in through the form, and goes to the state it needs by the means above, never by editing the database.
+
+### The reference
+
+The prototype decides the look: it is [at commit d75e3ce](https://ferromancer.luna.monkeymeat.xyz/gitea/ferro/runway-site/src/commit/d75e3ce868ad5a1b18c51bd0eeff1eddc35150a8/prototype), and [its README](https://ferromancer.luna.monkeymeat.xyz/gitea/ferro/runway-site/src/commit/d75e3ce868ad5a1b18c51bd0eeff1eddc35150a8/prototype/README.md) says what each page and state is and why it looks as it does. [docs/design-brief.md](docs/design-brief.md) says what each page must do. The UI is the prototype wired to `/api`, so a page that differs from the prototype in colour, type, layout, motion or copy is a bug in the UI or a change to the look. **A change to the look is the Operator's decision**: open an issue for the Operator, and do not change `ui/style.css` to a new look on your own.
+
+The prototype is no longer in the tree. Take it out of git beside the design-brief samples it reads, and run it with Python, which the devenv shell does not have, so take it from nixpkgs:
+
+```sh
+mkdir -p /tmp/prototype
+git archive d75e3ce prototype docs/design-brief-samples | tar -x -C /tmp/prototype
+nix shell nixpkgs#python3 --command python3 /tmp/prototype/prototype/serve.py
+```
+
+Open `http://127.0.0.1:8000` in Firefox and sign in as `ada@example.com` with the password `a long enough password`. It fakes the API in memory from the samples, with the Grid and One at a time, the Likes and the Boards, so it needs no stack. `--page 100` gives each list in one page, `--delay 3` gives time to watch the loading timer, and `/fake/fault/502` makes the catalogue reads fail (`/fake/fault/off` ends it): the prototype's README has the states that take finding.
+
+For a screenshot to set beside the UI's, open the same page of the prototype (port 8000) and of the site (`http://localhost:<port>`) at the same window size in Firefox, with the same view (Grid or One at a time) and the same User state, and take both with Firefox's screenshot tool (Ctrl+Shift+S), or `playwright screenshot` for a page that needs no sign-in:
+
+```sh
+devenv shell -- playwright screenshot --browser=firefox --viewport-size=1280,800 http://localhost:8082/sign-in sign-in.png
+```
 
 ## Settings
 
