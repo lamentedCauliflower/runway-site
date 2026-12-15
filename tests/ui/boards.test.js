@@ -104,7 +104,6 @@ test.describe('My Boards', () => {
     await expect(tiles(page).first()).toContainText('Tailoring');
     await expect(tiles(page).first()).toContainText('0 Saves');
     await expect(page.locator('.empty')).toHaveCount(0);
-    await expect(status(page)).toContainText('Made Tailoring.');
   });
 
   test('a taken name is refused at the field', async ({ page, request }) => {
@@ -200,13 +199,13 @@ test.describe('A Board', () => {
       expect(await listed(page)).toEqual([b, a].map(String));
       await expect(page.locator('.board .sub')).toContainText('3 Saves');
       await expect(page.locator('.tail .end')).toContainText('One more Save is on this Board');
-      await expect(page.locator('.ghost')).toHaveCount(1);
+      await expect(page.locator('.items.grid > .ghost')).toHaveCount(1);
       await expect(page.locator('.fail')).toHaveCount(0);
 
       // The ghost follows the view.
       await oneAtATime(page).click();
       await expect(page.locator('.frame')).toHaveCount(2);
-      await expect(page.locator('.ghost')).toHaveCount(1);
+      await expect(page.locator('.items.one > .ghost')).toHaveCount(1);
     } finally {
       await setImageHidden(request, hidden.id, false);
     }
@@ -424,6 +423,9 @@ test.describe('My Boards and a Board on a phone, 360 px wide, by touch', () => {
     await page.goto('/boards');
     await expect(tiles(page)).toHaveCount(1);
     expect(await width()).toBeLessThanOrEqual(360);
+    // The prototype's Boards are one across at this width.
+    const tile = await tiles(page).first().boundingBox();
+    expect(tile?.width).toBeGreaterThan(180);
     await tiles(page).first().tap();
 
     await expect(page.locator('.shot')).toHaveCount(2);

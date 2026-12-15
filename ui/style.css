@@ -1206,7 +1206,7 @@ dialog.panel {
 
 .boards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(180px, 40vw), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: 28px 18px;
   margin: 0;
   padding: 0 var(--axis);
@@ -1248,30 +1248,13 @@ dialog.panel {
 }
 
 /* An Image runway has Hidden is a ghost, where the Board still counts it. */
-.ghosts {
-  &:empty {
-    display: none;
-  }
-  &[data-view="grid"] {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(236px, 44%), 1fr));
-    gap: 8px;
-    margin-block-start: 8px;
-  }
-  &[data-view="one"] {
-    display: flex;
-    flex-direction: column;
-    gap: 16svh;
-    margin-block-start: 16svh;
-  }
-}
 .ghost {
   aspect-ratio: 2 / 3;
   background: color-mix(in srgb, var(--card), var(--lit) 25%);
   filter: blur(12px);
   opacity: 0.75;
 
-  .ghosts[data-view="one"] & {
+  .items.one & {
     inline-size: min(40vw, 300px);
     margin-inline-start: var(--axis);
   }

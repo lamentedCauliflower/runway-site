@@ -117,18 +117,12 @@ export function imageList({
     },
     () => pager,
   );
-  const ghostBox = h('div', { class: 'ghosts', 'aria-hidden': 'true' });
-  const root = h('section', { class: 'images' }, [view.node, ghostBox, tail.node]);
+  const root = h('section', { class: 'images' }, [view.node, tail.node]);
 
   /** A ghost for each Image the catalogue has taken out, once the list has ended. */
   function drawGhosts() {
     const room = ghosts && pager.state().status === 'ended' ? ghosts(loaded.length) : 0;
-    ghostBox.dataset.view = shown;
-    ghostBox.replaceChildren(
-      ...Array.from({ length: Math.max(0, Math.min(MOST_GHOSTS, room)) }, () =>
-        h('div', { class: 'ghost' }),
-      ),
-    );
+    view.ghosts(Math.max(0, Math.min(MOST_GHOSTS, room)));
   }
   const before = isSnapshot(restored) ? restored : undefined;
   /** The Image the User last opened from this list, which Back puts focus on. @type {string | undefined} */
@@ -149,6 +143,7 @@ export function imageList({
     let found;
     let least = Number.POSITIVE_INFINITY;
     for (const child of view.node.children) {
+      if (!child.hasAttribute('data-id')) continue;
       const { top, bottom } = child.getBoundingClientRect();
       if (bottom > 80 && top < innerHeight && top < least) {
         found = child;
@@ -162,7 +157,6 @@ export function imageList({
     if (choice === shown) return;
     const place = anchor()?.getAttribute('data-id');
     shown = choice;
-    drawGhosts();
     const next = make(choice);
     const previous = view;
     next.add(loaded);
@@ -171,6 +165,7 @@ export function imageList({
     previous.node.replaceWith(next.node);
     previous.dispose();
     view.attached();
+    drawGhosts();
     if (place) view.node.querySelector(`[data-id="${place}"]`)?.scrollIntoView({ block: 'start' });
   }, life.signal);
 

@@ -5,7 +5,6 @@ import { api } from '../api.js';
 import { asBoard, boardMade, freshBoards } from '../boards.js';
 import { h } from '../dom.js';
 import { field, message, onSubmit } from '../forms.js';
-import { sayOnArrival } from '../frame.js';
 import { bigWords } from '../list-tail.js';
 import { navigate } from '../router.js';
 import { thumb } from '../thumb.js';
@@ -47,7 +46,6 @@ export async function boardsPage() {
         await api('POST', '/boards', { body: { name: named.input.value.trim() } }),
       );
       boardMade(board);
-      sayOnArrival(`Made ${board.name}.`);
       navigate('/boards', { replace: true });
     },
     (refusal) => {
