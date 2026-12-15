@@ -781,6 +781,8 @@ h2 {
 .frame .data > .on {
   display: inline-block;
   padding: 2px 7px;
+  font-size: 13px;
+  font-weight: 600;
   margin-block-start: 12px;
   background: var(--you);
 

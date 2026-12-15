@@ -64,7 +64,7 @@ export function frame(image, alone = false) {
         ]),
         h('p', { class: 'small' }, [placeLine(image)]),
         h('p', { class: 'acts' }, [likeButton(image), saveButton(image)]),
-        h('p', { class: 'on small' }, [onLine(image)]),
+        h('p', { class: 'on' }, [onLine(image)]),
       ]),
     ],
   );

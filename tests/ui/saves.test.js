@@ -288,14 +288,30 @@ test.describe('Save', () => {
     await expect.poll(() => heldBy(page, image.id)).toEqual([]);
     expect(tailoring).toBeGreaterThan(0);
   });
+});
 
-  test('fits a phone, 360 px wide', async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 740 });
+test.describe('Save on a phone, 360 px wide, by touch', () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 740 } });
+
+  test('the Save button is there without hover, and the panel fits the screen', async ({
+    page,
+    request,
+  }) => {
+    await signedIn(page, await newUser(request), '/?order=newest');
     await makeBoards(page, ['Tailoring', 'Knitwear']);
     await page.reload();
     const shot = page.locator('.shot').first();
     await expect(shot).toBeVisible();
-    await pressSave(shot);
+    // Under a touch screen the words and buttons sit under the photograph: no hover needed.
+    expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
+    const save = shot.locator('.save');
+    await expect(save).toBeVisible();
+    const inside = await save.evaluate((button) => {
+      const box = button.getBoundingClientRect();
+      return box.right <= (button.closest('.shot')?.getBoundingClientRect().right ?? 0) + 1;
+    });
+    expect(inside).toBe(true);
+    await save.tap();
     await expect(board(page, 'Tailoring')).toBeVisible();
     const box = await panel(page).boundingBox();
     expect(box?.x).toBe(0);
@@ -303,12 +319,17 @@ test.describe('Save', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       360,
     );
+
+    await board(page, 'Tailoring').tap();
+    await expect(board(page, 'Tailoring')).toHaveAttribute('aria-pressed', 'true');
     await panel(page).getByLabel('A new Board').fill('Evening');
-    await panel(page).getByRole('button', { name: 'Make it and Save' }).click();
+    await panel(page).getByRole('button', { name: 'Make it and Save' }).tap();
     await expect(board(page, 'Evening')).toHaveAttribute('aria-pressed', 'true');
-    const inside = await panel(page)
-      .getByRole('button', { name: 'Done' })
-      .evaluate((done) => done.getBoundingClientRect().bottom <= innerHeight);
-    expect(inside).toBe(true);
+    const done = panel(page).getByRole('button', { name: 'Done' });
+    expect(await done.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight)).toBe(
+      true,
+    );
+    await done.tap();
+    await expect(save).toHaveText('On 2 Boards');
   });
 });
