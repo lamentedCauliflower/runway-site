@@ -666,12 +666,15 @@ img.in {
 }
 .thumb {
   display: block;
+  position: relative;
   flex: none;
   inline-size: 72px;
   aspect-ratio: 2 / 3;
   background: var(--unexposed);
 
   .fill {
+    position: absolute;
+    inset: 0;
     inline-size: 100%;
     block-size: 100%;
     object-fit: cover;
