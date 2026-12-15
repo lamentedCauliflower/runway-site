@@ -122,3 +122,112 @@ export function asImagesPage(data) {
     message: 'the site answered with something that is not a page of Images',
   });
 }
+
+const CATEGORY = /** @type {Record<string, string>} */ ({
+  ready_to_wear: 'Ready-to-Wear',
+  haute_couture: 'Haute Couture',
+  swim: 'Swim',
+  bridal: 'Bridal',
+});
+
+const GENDER = /** @type {Record<string, string>} */ ({ women: 'Women', men: 'Men' });
+
+/**
+ * @typedef {object} DesignerItem
+ * @property {number} id
+ * @property {string} name
+ * @property {ImageItem | null} cover An Image that stands for it, `null` when it has none.
+ *
+ * @typedef {object} DesignersPage
+ * @property {DesignerItem[]} items
+ * @property {string | null} next_cursor `null` at the end of the list.
+ *
+ * @typedef {object} CollectionItem
+ * @property {number} id
+ * @property {Season} season
+ * @property {string} category
+ * @property {string} gender
+ * @property {{ id: number, name: string, country: string } | null} city
+ * @property {ImageItem | null} cover
+ *
+ * @typedef {object} Designer
+ * @property {number} id
+ * @property {string} name
+ * @property {ImageItem | null} cover
+ * @property {CollectionItem[]} collections Newest Season first.
+ */
+
+/**
+ * A Collection's Category, Gender and City in one line, as far as they are known.
+ *
+ * @param {CollectionItem} collection
+ */
+export function placeLine({ category, gender, city }) {
+  return [CATEGORY[category], GENDER[gender], city?.name].filter(Boolean).join(' · ');
+}
+
+/** @param {unknown} value @returns {value is ImageItem | null} */
+const isCover = (value) => value === null || isImage(value);
+
+/** @param {unknown} value @returns {value is DesignerItem} */
+const isDesignerItem = (value) =>
+  isRecord(value) &&
+  typeof value.id === 'number' &&
+  typeof value.name === 'string' &&
+  isCover(value.cover);
+
+/** @param {unknown} value @returns {value is CollectionItem} */
+function isCollectionItem(value) {
+  if (!isRecord(value) || typeof value.id !== 'number') return false;
+  const { season, city } = value;
+  return (
+    isRecord(season) &&
+    typeof season.year === 'number' &&
+    typeof season.term === 'string' &&
+    typeof value.category === 'string' &&
+    typeof value.gender === 'string' &&
+    (city === null || (isRecord(city) && typeof city.name === 'string')) &&
+    isCover(value.cover)
+  );
+}
+
+/**
+ * @param {unknown} data
+ * @returns {DesignersPage}
+ * @throws {ApiError} When what the API sent is not a page of Designers.
+ */
+export function asDesignersPage(data) {
+  if (
+    isRecord(data) &&
+    Array.isArray(data.items) &&
+    data.items.every(isDesignerItem) &&
+    (data.next_cursor === null || typeof data.next_cursor === 'string')
+  ) {
+    return { items: data.items, next_cursor: data.next_cursor };
+  }
+  throw notAnswer('a page of Designers');
+}
+
+/**
+ * @param {unknown} data
+ * @returns {Designer}
+ * @throws {ApiError} When what the API sent is not a Designer.
+ */
+export function asDesigner(data) {
+  if (isRecord(data) && isDesignerItem(data)) {
+    const { collections } = /** @type {Record<string, unknown>} */ (data);
+    if (Array.isArray(collections) && collections.every(isCollectionItem)) {
+      return { id: data.id, name: data.name, cover: data.cover, collections };
+    }
+  }
+  throw notAnswer('a Designer');
+}
+
+/** @param {string} what */
+function notAnswer(what) {
+  return new ApiError({
+    status: 200,
+    code: 'internal',
+    message: `the site answered with something that is not ${what}`,
+  });
+}
