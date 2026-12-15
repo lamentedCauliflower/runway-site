@@ -28,12 +28,12 @@ export function field(label, attributes) {
  *
  * @param {string} label
  * @param {string} autocomplete `current-password` or `new-password`.
- * @param {{ advise?: boolean }} [options]
+ * @param {{ advise?: boolean, name?: string }} [options] `name` is the input's name.
  */
-export function passwordField(label, autocomplete, { advise = false } = {}) {
+export function passwordField(label, autocomplete, { advise = false, name = 'password' } = {}) {
   const { input, nodes } = field(label, {
     type: 'password',
-    name: 'password',
+    name,
     autocomplete,
     required: true,
   });
