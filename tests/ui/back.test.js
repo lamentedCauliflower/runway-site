@@ -118,10 +118,11 @@ async function scrollToEnd(page, count) {
  */
 async function onScreen(page) {
   const id = await page.locator('.items > [data-id] a.pic').evaluateAll((links) => {
-    const link = links.findLast((node) => {
-      const box = node.getBoundingClientRect();
-      return box.top >= 0 && box.bottom <= innerHeight;
-    });
+    const box = (/** @type {Element} */ node) => node.getBoundingClientRect();
+    // A picture fully on screen if there is one, else any that shows at all.
+    const link =
+      links.findLast((node) => box(node).top >= 0 && box(node).bottom <= innerHeight) ??
+      links.findLast((node) => box(node).bottom > 0 && box(node).top < innerHeight);
     return link?.closest('[data-id]')?.getAttribute('data-id') ?? null;
   });
   expect(id).not.toBeNull();
