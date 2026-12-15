@@ -186,12 +186,18 @@ function isCollectionItem(value) {
     typeof season.term === 'string' &&
     typeof value.category === 'string' &&
     typeof value.gender === 'string' &&
-    (city === null || (isRecord(city) && typeof city.name === 'string')) &&
+    (city === null ||
+      (isRecord(city) &&
+        typeof city.id === 'number' &&
+        typeof city.name === 'string' &&
+        typeof city.country === 'string')) &&
     isCover(value.cover)
   );
 }
 
 /**
+ * Checks that what the API sent is a page of Designers, so nothing else is drawn as one.
+ *
  * @param {unknown} data
  * @returns {DesignersPage}
  * @throws {ApiError} When what the API sent is not a page of Designers.
@@ -209,6 +215,8 @@ export function asDesignersPage(data) {
 }
 
 /**
+ * Checks that what the API sent is a Designer with its Collections, so nothing else is drawn as one.
+ *
  * @param {unknown} data
  * @returns {Designer}
  * @throws {ApiError} When what the API sent is not a Designer.

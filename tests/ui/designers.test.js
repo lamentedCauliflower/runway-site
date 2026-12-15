@@ -85,6 +85,18 @@ test.describe('the Designers', () => {
     await expect(page.locator('.row .name')).toHaveText(SAMPLE_DESIGNERS);
   });
 
+  test('a search typed just before the User leaves does not push over the new address', async ({
+    page,
+  }) => {
+    await page.goto('/designers');
+    await expect(page.locator('.row').first()).toBeVisible();
+    await page.getByLabel('Find one by name').fill('Ciel');
+    // The address changes under the page, as when a navigation is drawn but not yet done.
+    await page.evaluate(() => history.pushState(null, '', '/somewhere-else'));
+    await page.waitForTimeout(600);
+    expect(new URL(page.url()).pathname).toBe('/somewhere-else');
+  });
+
   test('a search address opens searched, and clearing the text goes back to the index', async ({
     page,
   }) => {
@@ -179,9 +191,7 @@ test.describe('the Designers', () => {
     }
   });
 
-  test('an unknown Designer is "not found", and so is a Hidden one’s old address', async ({
-    page,
-  }) => {
+  test('an unknown Designer is "not found"', async ({ page }) => {
     await page.goto('/designers/999999');
     await expect(page.getByRole('heading', { name: 'Not found', level: 1 })).toBeAttached();
     await expect(page.getByText('There’s no such Designer')).toBeVisible();

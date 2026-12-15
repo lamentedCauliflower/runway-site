@@ -104,16 +104,20 @@ export function designersPage({ url }) {
 
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let timer;
+  // The address this page owns: when it is another, the User has left and a navigation is under way.
+  let address = location.pathname + location.search;
 
   /** Searches for what is typed now: the address takes the text, and the list starts again. */
   function search() {
     clearTimeout(timer);
-    // A search the User left by Back or a link is not theirs to push any more.
-    if (!node.isConnected) return;
+    // A search the User left by Back or a link is not theirs to push any more, even while the
+    // router has not yet drawn the next page (the node stays connected till then).
+    if (!node.isConnected || location.pathname + location.search !== address) return;
     const text = input.value.trim();
     if (text === shown) return;
     shown = text;
     history.pushState(null, '', addressOf(text));
+    address = location.pathname + location.search;
     slot.replaceChildren(designerList(text));
   }
 
