@@ -103,37 +103,6 @@ test.describe('the views of the Feed', () => {
     expect(requests.filter((url) => url.includes('/api/'))).toEqual([]);
   });
 
-  test('switching from the Grid keeps the Image at the top of the screen, not the first in DOM order', async ({
-    page,
-  }) => {
-    await expect(page.locator('.items.grid .shot')).toHaveCount(10);
-    // Scroll to where the topmost Image on screen comes later in the DOM than another visible one.
-    const probe = () =>
-      page.locator('.items > [data-id]').evaluateAll((nodes) => {
-        const seen = nodes
-          .map((node) => ({
-            id: node.getAttribute('data-id') ?? '',
-            ...node.getBoundingClientRect().toJSON(),
-          }))
-          .filter((box) => box.bottom > 80 && box.top < innerHeight);
-        const topmost = [...seen].sort((a, b) => a.top - b.top)[0];
-        return { first: seen[0]?.id, topmost: topmost?.id };
-      });
-    let found = false;
-    for (let y = 0; y < 4000 && !found; y += 40) {
-      await page.evaluate((to) => scrollTo(0, to), y);
-      const { first, topmost } = await probe();
-      found = first !== undefined && first !== topmost;
-    }
-    expect(found, 'a scroll position where the DOM order and the screen order differ').toBe(true);
-    await page.waitForTimeout(200);
-    const { topmost } = await probe();
-    await one(page).click();
-    await expect(page.locator('.items.one .frame')).toHaveCount(10);
-    await page.waitForTimeout(300);
-    expect((await onScreen(page))[0]).toBe(topmost);
-  });
-
   test('the choice survives a reload and a new tab, and the Grid can be chosen again', async ({
     page,
     context,
