@@ -39,7 +39,10 @@ export function feedPage({ url }) {
     focusPhrase = which;
     navigate(address);
   });
-  nameThem(filters, line.phrase);
+  // The page does not wait for the names: until they come, the id stands.
+  nameThem(filters, line.phrase).catch((error) => {
+    console.error('the Feed could not name its filters', error);
+  });
 
   return {
     title: 'Feed',

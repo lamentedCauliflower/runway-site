@@ -3,6 +3,7 @@
 // page behind waits. Whatever opened it gets the focus back.
 
 import { api, asApiError } from './api.js';
+import { asDesigners } from './catalogue.js';
 import { h } from './dom.js';
 import { saysOf } from './words.js';
 
@@ -142,11 +143,9 @@ export async function chooseDesigner(current, opener) {
   async function search() {
     const mine = ++latest;
     try {
-      const answer = /** @type {{ items?: { id: number, name: string }[] }} */ (
-        await api('GET', '/designers', { query: { q: input.value.trim() } })
-      );
+      const answer = await api('GET', '/designers', { query: { q: input.value.trim() } });
       if (mine !== latest) return;
-      const found = (answer.items ?? []).slice(0, FOUND);
+      const found = asDesigners(answer).slice(0, FOUND);
       list.replaceChildren(
         choices(
           [

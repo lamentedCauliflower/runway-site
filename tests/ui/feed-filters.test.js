@@ -33,16 +33,28 @@ function watch(page) {
 const lastTo = (seen, path) => seen.findLast((url) => url.pathname === path);
 
 /**
+ * The fields of a list item the tests read: a Designer, a City or a Season.
+ *
+ * @typedef {object} Sample
+ * @property {number} id
+ * @property {string} name
+ * @property {string} country
+ * @property {number} year
+ * @property {string} term
+ */
+
+/**
  * What an API list answers with, read through the signed-in page.
  *
  * @param {import('@playwright/test').Page} page
  * @param {string} path
- * @returns {Promise<any[]>}
+ * @returns {Promise<Sample[]>}
  */
 async function items(page, path) {
   const response = await page.request.get(path);
   expect(response.status()).toBe(200);
-  return (await response.json()).items;
+  const body = /** @type {{ items: Sample[] }} */ (await response.json());
+  return body.items;
 }
 
 /** The line in the dock. @param {import('@playwright/test').Page} page */
@@ -137,13 +149,13 @@ test.describe('the Feed’s order and filters', () => {
     await expect(page).not.toHaveURL(/kind=/);
 
     // Every one of them together was in the last request.
-    const request = lastTo(seen, '/api/images');
     await expect
       .poll(() => lastTo(seen, '/api/images')?.searchParams.get('city'))
       .toBe(String(city.id));
+    const request = lastTo(seen, '/api/images');
     expect(request).toBeDefined();
     for (const name of ['designer', 'season_year', 'season_term', 'category', 'gender']) {
-      expect(lastTo(seen, '/api/images')?.searchParams.get(name), name).toBeTruthy();
+      expect(request?.searchParams.get(name), name).toBeTruthy();
     }
   });
 
@@ -237,6 +249,29 @@ test.describe('the Feed’s order and filters', () => {
     }
     // The empty ones in the address were left out of the Feed's own request.
     expect(lastTo(seen, '/api/images')?.search).toBe('?order=newest');
+  });
+
+  test('a list that is not what the API promises is said, not drawn as undefined', async ({
+    page,
+  }) => {
+    await page.route(/\/api\/(cities|seasons|designers)(\?|$)/, (route) =>
+      route.fulfill({ json: { items: [{ id: 1 }] } }),
+    );
+    await page.goto('/');
+    await expect(page.locator('.shot')).toHaveCount(10);
+    // City and Season say so on the status line instead of opening a panel of nonsense.
+    const wrong = page.getByText('Something went wrong on the site.');
+    for (const name of ['City', 'Season']) {
+      await line(page).getByRole('button', { name, exact: true }).click();
+      await expect(wrong).toBeVisible();
+      await expect(panel(page, name)).toHaveCount(0);
+    }
+    // The Designer panel says so where its list would be.
+    await line(page).getByRole('button', { name: 'Designer', exact: true }).click();
+    await expect(
+      panel(page, 'Designer').getByText('Something went wrong on the site.'),
+    ).toBeVisible();
+    await expect(page.getByText('undefined')).toHaveCount(0);
   });
 
   test('a wrong order says the link is wrong and offers the Feed without it', async ({ page }) => {

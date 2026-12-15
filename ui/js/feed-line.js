@@ -1,8 +1,8 @@
 // The Feed's order and filters, read as a sentence in the dock. Each phrase
 // opens its choices in a panel; a choice goes to the new address, which keeps it.
 
-import { api, asApiError, isRecord, queryString } from './api.js';
-import { seasonName, TERM } from './catalogue.js';
+import { api, asApiError, queryString } from './api.js';
+import { asCities, asDesigner, asSeasons, seasonName, TERM } from './catalogue.js';
 import { h } from './dom.js';
 import { say } from './frame.js';
 import { choose, chooseDesigner } from './panel.js';
@@ -84,15 +84,6 @@ function seasonWords({ season_year: year, season_term: term }) {
 }
 
 /**
- * @param {unknown} answer
- * @returns {Record<string, unknown>[]}
- */
-function itemsOf(answer) {
-  const items = isRecord(answer) ? answer.items : undefined;
-  return Array.isArray(items) ? items.filter(isRecord) : [];
-}
-
-/**
  * Asks which choice the User makes for a filter, or `undefined` when none.
  *
  * @param {string} which
@@ -144,7 +135,7 @@ async function pick(which, filters, opener) {
     case 'gender':
       return one('Women or men', named(GENDER, 'Both'), 'gender');
     case 'city': {
-      const cities = itemsOf(await api('GET', '/cities'));
+      const cities = asCities(await api('GET', '/cities'));
       return one(
         'City',
         [
@@ -159,7 +150,7 @@ async function pick(which, filters, opener) {
       return value === undefined ? undefined : { ...filters, designer: value || undefined };
     }
     case 'season': {
-      const seasons = itemsOf(await api('GET', '/seasons'));
+      const seasons = asSeasons(await api('GET', '/seasons'));
       const years = [...new Set(seasons.map((s) => String(s.year)))];
       const terms = Object.keys(TERM_FILTER).filter((t) => seasons.some((s) => s.term === t));
       const value = await choose(
@@ -169,7 +160,7 @@ async function pick(which, filters, opener) {
           { head: 'One Season' },
           ...seasons.map((s) => ({
             value: `${s.year}|${s.term}`,
-            text: seasonName({ year: Number(s.year), term: String(s.term) }),
+            text: seasonName(s),
           })),
           { head: 'A whole year' },
           ...years.map((year) => ({ value: `${year}|`, text: year })),
@@ -259,7 +250,8 @@ export function feedLine(filters, go) {
 
 /**
  * Names a Designer or a City that the address holds as an id, in its phrase,
- * once the API says what it is. Until then (or if it cannot) the id stands.
+ * once the API says what it is. Until then the id stands, and so it does when
+ * the API cannot say: the promise then rejects, for the caller to handle.
  *
  * @param {Filters} filters
  * @param {(which: string) => HTMLElement | null} phrase
@@ -276,20 +268,13 @@ export async function nameThem(filters, phrase) {
   };
   await Promise.all([
     isId(filters.designer) &&
-      api('GET', `/designers/${filters.designer}`, { handleUnauthorized: false }).then(
-        (found) => {
-          if (isRecord(found) && typeof found.name === 'string')
-            write('designer', `by ${found.name}`);
-        },
-        () => {},
+      api('GET', `/designers/${filters.designer}`, { handleUnauthorized: false }).then((found) =>
+        write('designer', `by ${asDesigner(found).name}`),
       ),
     isId(filters.city) &&
-      api('GET', '/cities', { handleUnauthorized: false }).then(
-        (answer) => {
-          const city = itemsOf(answer).find((c) => String(c.id) === filters.city);
-          if (city) write('city', `shown in ${city.name}`);
-        },
-        () => {},
-      ),
+      api('GET', '/cities', { handleUnauthorized: false }).then((answer) => {
+        const city = asCities(answer).find((c) => String(c.id) === filters.city);
+        if (city) write('city', `shown in ${city.name}`);
+      }),
   ]);
 }

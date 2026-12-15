@@ -122,3 +122,77 @@ export function asImagesPage(data) {
     message: 'the site answered with something that is not a page of Images',
   });
 }
+
+/**
+ * @param {string} what
+ * @returns {ApiError}
+ */
+const notA = (what) =>
+  new ApiError({
+    status: 200,
+    code: 'internal',
+    message: `the site answered with something that is not ${what}`,
+  });
+
+/**
+ * @typedef {{ id: number, name: string }} Designer
+ * @typedef {{ id: number, name: string, country: string }} City
+ */
+
+/** @param {unknown} value @returns {value is Designer} */
+const isDesigner = (value) =>
+  isRecord(value) && typeof value.id === 'number' && typeof value.name === 'string';
+
+/** @param {unknown} value @returns {value is City} */
+const isCity = (value) =>
+  isDesigner(value) && 'country' in value && typeof value.country === 'string';
+
+/** @param {unknown} value @returns {value is Season} */
+const isSeason = (value) =>
+  isRecord(value) && typeof value.year === 'number' && typeof value.term === 'string';
+
+/**
+ * The `items` of a list answer, each one checked by `is`.
+ *
+ * @template T
+ * @param {unknown} data
+ * @param {(value: unknown) => value is T} is
+ * @param {string} what
+ * @returns {T[]}
+ * @throws {ApiError} When it is not a list of them.
+ */
+function listOf(data, is, what) {
+  if (isRecord(data) && Array.isArray(data.items) && data.items.every(is)) return data.items;
+  throw notA(what);
+}
+
+/**
+ * @param {unknown} data
+ * @returns {Designer}
+ * @throws {ApiError} When it is not a Designer.
+ */
+export function asDesigner(data) {
+  if (isDesigner(data)) return data;
+  throw notA('a Designer');
+}
+
+/**
+ * @param {unknown} data
+ * @returns {Designer[]}
+ * @throws {ApiError} When it is not a list of Designers.
+ */
+export const asDesigners = (data) => listOf(data, isDesigner, 'a list of Designers');
+
+/**
+ * @param {unknown} data
+ * @returns {City[]}
+ * @throws {ApiError} When it is not a list of Cities.
+ */
+export const asCities = (data) => listOf(data, isCity, 'a list of Cities');
+
+/**
+ * @param {unknown} data
+ * @returns {Season[]}
+ * @throws {ApiError} When it is not a list of Seasons.
+ */
+export const asSeasons = (data) => listOf(data, isSeason, 'a list of Seasons');
