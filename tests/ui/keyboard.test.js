@@ -160,7 +160,7 @@ test.describe('by keyboard alone', () => {
     // The browser's Back brings the Feed again, and the focus is on the Image that was opened.
     await page.goBack();
     await expect(page).toHaveURL(/category=ready_to_wear/);
-    await expect(page.locator(`[data-id="${id}"] a.pic`)).toBeFocused();
+    await expect(page.locator(`.shot[data-id="${id}"] a.pic`)).toBeFocused();
     await expectRing(page);
 
     // Sign out.
