@@ -59,7 +59,7 @@ export async function boardsPage() {
 
   const node = h('div', { class: 'page boards-page' }, [
     h('header', { class: 'head' }, [
-      h('h1', { class: 'huge', tabindex: '-1' }, [h('span', { class: 'yours-type' }, ['Boards'])]),
+      h('h1', { class: 'huge', tabindex: '-1' }, ['Boards']),
       h('p', { class: 'sub' }, ['The one Saved to last comes first. Only you see them.']),
       form,
     ]),

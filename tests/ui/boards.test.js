@@ -76,6 +76,19 @@ async function pressSave(item) {
 const status = (/** @type {Page} */ page) => page.locator('#dock .status');
 const oneAtATime = (/** @type {Page} */ page) =>
   page.getByRole('button', { name: 'One at a time' });
+/**
+ * An Image the Feed's runway Images do not include, so no other test notices it Hidden. Each test that
+ * Hides one takes its own (Likes the first, a Board the second and third), since they run in parallel.
+ *
+ * @param {{ id: number, image_collection: { kind: string } }[]} items
+ * @param {number} nth
+ */
+function outsideTheShows(items, nth) {
+  const found = items.filter((image) => image.image_collection.kind !== 'runway')[nth];
+  if (!found) throw new Error('the sample catalogue has too few Images outside the runway shows');
+  return found;
+}
+
 const tiles = (/** @type {Page} */ page) => page.locator('.boards .tile');
 
 test.describe('My Boards', () => {
@@ -170,10 +183,10 @@ test.describe('A Board', () => {
   }) => {
     await signedIn(page, await newUser(request), '/?order=newest');
     const items = await feed(page, { kind: 'all', order: 'newest' });
-    // A Hidden Image the Feed's runway Images do not include, so no other test notices.
-    const hidden = items.find((image) => image.image_collection.kind !== 'runway');
-    if (!hidden) throw new Error('the sample catalogue has no Image outside the runway shows');
-    const [a, b] = items.filter((image) => image !== hidden).map((image) => image.id);
+    const hidden = outsideTheShows(items, 1);
+    const [a, b] = items
+      .filter((image) => image.image_collection.kind === 'runway')
+      .map((image) => image.id);
     const [board] = await makeBoards(page, ['Tailoring']);
     await saveThrough(page, board, [a, hidden.id, b]);
 
@@ -201,10 +214,7 @@ test.describe('A Board', () => {
 
   test('a Board whose every Save is Hidden says why it shows none', async ({ page, request }) => {
     await signedIn(page, await newUser(request), '/?order=newest');
-    const hidden = (await feed(page, { kind: 'all', order: 'newest' })).find(
-      (image) => image.image_collection.kind !== 'runway',
-    );
-    if (!hidden) throw new Error('the sample catalogue has no Image outside the runway shows');
+    const hidden = outsideTheShows(await feed(page, { kind: 'all', order: 'newest' }), 2);
     const [board] = await makeBoards(page, ['Tailoring']);
     await saveThrough(page, board, [hidden.id]);
 
@@ -394,7 +404,7 @@ test.describe('A Board', () => {
     await page.keyboard.press('Enter');
     const sure = page.getByRole('dialog', { name: 'Delete Evening?' });
     await expect(sure.getByRole('button', { name: 'Keep it' })).toBeFocused();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
     await expect(sure.getByRole('button', { name: 'Delete it' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL('/boards');
