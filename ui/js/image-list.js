@@ -49,13 +49,20 @@ export function imageList({ load, empty, end, badLink }) {
   const tail = h('div', { class: 'tail', 'aria-live': 'polite' });
   const root = h('section', { class: 'images' }, [grid.node, tail]);
 
-  /** The first Image on the screen, which a switch of views keeps there. */
+  /** The Image at the top of the screen (not the first in DOM order: the Grid's columns reorder), which a switch of views keeps there. */
   function anchor() {
     if (!root.isConnected) return undefined;
-    return [...grid.node.children].find((child) => {
+    /** @type {Element | undefined} */
+    let found;
+    let least = Number.POSITIVE_INFINITY;
+    for (const child of grid.node.children) {
       const { top, bottom } = child.getBoundingClientRect();
-      return bottom > 80 && top < innerHeight;
-    });
+      if (bottom > 80 && top < innerHeight && top < least) {
+        found = child;
+        least = top;
+      }
+    }
+    return found;
   }
 
   onView(root, (view) => {

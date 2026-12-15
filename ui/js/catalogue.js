@@ -114,8 +114,12 @@ function isImage(value) {
   const { image_collection: ic, collection, renditions } = value;
   if (!isRecord(ic) || typeof ic.id !== 'number' || typeof ic.kind !== 'string') return false;
   if (!isRecord(collection) || typeof collection.id !== 'number') return false;
-  const { designer, season } = collection;
+  const { designer, season, category, gender, city } = collection;
+  const optionalText = (/** @type {unknown} */ v) => v === undefined || typeof v === 'string';
   return (
+    optionalText(category) &&
+    optionalText(gender) &&
+    (city === undefined || city === null || (isRecord(city) && typeof city.name === 'string')) &&
     isRecord(designer) &&
     typeof designer.id === 'number' &&
     typeof designer.name === 'string' &&
