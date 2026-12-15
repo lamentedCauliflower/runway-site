@@ -39,10 +39,10 @@ function bigWords(title, text) {
  * @returns {{ node: HTMLElement, line: HTMLElement, dispose: () => void }}
  */
 export function imageList({ load, empty, end, badLink }) {
-  /** @param {import('./views.js').View} view */
-  const make = (view) => (view === 'one' ? createOneAtATime() : createGrid());
+  /** @param {import('./views.js').View} choice */
+  const make = (choice) => (choice === 'one' ? createOneAtATime() : createGrid());
   let shown = currentView();
-  let grid = make(shown);
+  let view = make(shown);
   // Aborted by `dispose`: the list's listeners go with it, whatever view is in it.
   const life = new AbortController();
   let gone = false;
@@ -50,7 +50,7 @@ export function imageList({ load, empty, end, badLink }) {
   /** @type {import('./catalogue.js').ImageItem[]} */
   const loaded = [];
   const tail = h('div', { class: 'tail', 'aria-live': 'polite' });
-  const root = h('section', { class: 'images' }, [grid.node, tail]);
+  const root = h('section', { class: 'images' }, [view.node, tail]);
 
   /** The Image at the top of the screen (not the first in DOM order: the Grid's columns reorder), which a switch of views keeps there. */
   function anchor() {
@@ -58,7 +58,7 @@ export function imageList({ load, empty, end, badLink }) {
     /** @type {Element | undefined} */
     let found;
     let least = Number.POSITIVE_INFINITY;
-    for (const child of grid.node.children) {
+    for (const child of view.node.children) {
       const { top, bottom } = child.getBoundingClientRect();
       if (bottom > 80 && top < innerHeight && top < least) {
         found = child;
@@ -68,17 +68,17 @@ export function imageList({ load, empty, end, badLink }) {
     return found;
   }
 
-  onView((view) => {
-    if (view === shown) return;
+  onView((choice) => {
+    if (choice === shown) return;
     const place = anchor()?.getAttribute('data-id');
-    shown = view;
-    const next = make(view);
+    shown = choice;
+    const next = make(choice);
     next.add(loaded);
-    grid.node.replaceWith(next.node);
-    grid.dispose();
-    grid = next;
-    grid.attached();
-    if (place) grid.node.querySelector(`[data-id="${place}"]`)?.scrollIntoView({ block: 'start' });
+    view.node.replaceWith(next.node);
+    view.dispose();
+    view = next;
+    view.attached();
+    if (place) view.node.querySelector(`[data-id="${place}"]`)?.scrollIntoView({ block: 'start' });
   }, life.signal);
 
   /** @param {import('./pager.js').PagerState} state */
@@ -108,7 +108,7 @@ export function imageList({ load, empty, end, badLink }) {
       action = h('button', { class: 'btn', type: 'button' }, ['Start the list again']);
       action.addEventListener('click', () => {
         loaded.length = 0;
-        grid.clear();
+        view.clear();
         pager.restart();
       });
     } else if (error.retryable) {
@@ -127,7 +127,7 @@ export function imageList({ load, empty, end, badLink }) {
     onPage(items) {
       if (gone) return;
       loaded.push(...items);
-      grid.add(items);
+      view.add(items);
     },
     onState(state) {
       if (gone) return;
@@ -150,7 +150,7 @@ export function imageList({ load, empty, end, badLink }) {
     gone = true;
     life.abort();
     watch.disconnect();
-    grid.dispose();
+    view.dispose();
   }
 
   return { node: root, line: viewSwitch(life.signal), dispose };

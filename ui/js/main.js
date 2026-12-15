@@ -66,6 +66,7 @@ let shown;
 function showFailure(error) {
   shown?.dispose?.();
   shown = undefined;
+  setLine(null);
   main.replaceChildren(failure(asApiError(error), render).node);
 }
 

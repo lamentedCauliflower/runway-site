@@ -252,30 +252,61 @@ test.describe('the Feed lets go of what it watches', () => {
   test.use({ viewport: { width: 640, height: 640 } });
 
   test.beforeEach(async ({ page, request }) => {
-    // Counts the observers that are still watching something.
+    // Counts the observers that are still watching something, in `data-live-observers` on <html>.
     await page.addInitScript(() => {
+      /** @type {Set<object>} */
       const live = new Set();
-      for (const name of ['IntersectionObserver', 'ResizeObserver']) {
-        const Real = /** @type {any} */ (window)[name];
-        /** @type {any} */ (window)[name] = class extends Real {
+      const show = () => {
+        document.documentElement.dataset.liveObservers = String(live.size);
+      };
+      show();
+      /**
+       * @param {typeof IntersectionObserver} Real
+       * @returns {typeof IntersectionObserver}
+       */
+      const countIntersection = (Real) =>
+        class extends Real {
           /** @param {Element} target */
           observe(target) {
             live.add(this);
+            show();
             super.observe(target);
           }
           disconnect() {
             live.delete(this);
+            show();
             super.disconnect();
           }
         };
-      }
-      /** @type {any} */ (window).liveObservers = () => live.size;
+      /**
+       * @param {typeof ResizeObserver} Real
+       * @returns {typeof ResizeObserver}
+       */
+      const countResize = (Real) =>
+        class extends Real {
+          /**
+           * @param {Element} target
+           * @param {ResizeObserverOptions} [options]
+           */
+          observe(target, options) {
+            live.add(this);
+            show();
+            super.observe(target, options);
+          }
+          disconnect() {
+            live.delete(this);
+            show();
+            super.disconnect();
+          }
+        };
+      window.IntersectionObserver = countIntersection(window.IntersectionObserver);
+      window.ResizeObserver = countResize(window.ResizeObserver);
     });
     await signedIn(page, await newUser(request));
   });
 
-  const live = (/** @type {import('@playwright/test').Page} */ page) =>
-    page.evaluate(() => /** @type {any} */ (window).liveObservers());
+  const live = async (/** @type {import('@playwright/test').Page} */ page) =>
+    Number(await page.locator('html').getAttribute('data-live-observers'));
 
   test('switching views back and forth leaves no observer of an old view behind', async ({
     page,
