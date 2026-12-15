@@ -5,6 +5,7 @@ import { api, asApiError } from '../api.js';
 import { altText, asImage, asImagesPage, seasonName, showName } from '../catalogue.js';
 import { h } from '../dom.js';
 import { imageList } from '../image-list.js';
+import { bindLikes, seen } from '../marks.js';
 import { frame } from '../one-at-a-time.js';
 import { door } from '../words.js';
 
@@ -34,6 +35,7 @@ export async function imagePage({ match }) {
     throw error;
   }
 
+  seen([image]);
   const { collection, image_collection: show } = image;
   const kind = showName(image);
   const list = imageList({
@@ -45,11 +47,15 @@ export async function imagePage({ match }) {
     badLink: { href: `/images/${image.id}`, text: 'Open the show from its first look' },
   });
 
+  const life = new AbortController();
+  const big = frame(image, true);
+  bindLikes(big, life.signal);
+
   return {
     title: altText(image),
     node: h('div', { class: 'page image' }, [
       h('h1', { class: 'sr', tabindex: '-1' }, [altText(image)]),
-      frame(image, true),
+      big,
       h('h2', { class: 'show-head' }, [
         `The ${kind}, in order: `,
         h('a', { href: `/collections/${collection.id}?ic=${show.id}` }, [
@@ -59,6 +65,9 @@ export async function imagePage({ match }) {
       list.node,
     ]),
     line: list.line,
-    dispose: list.dispose,
+    dispose() {
+      life.abort();
+      list.dispose();
+    },
   };
 }

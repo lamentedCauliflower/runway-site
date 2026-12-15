@@ -333,7 +333,7 @@ test.describe('the Feed', () => {
     await expect(page.locator('.tail .end')).toBeVisible();
   });
 
-  test('Tab goes through each Image, its Designer and its Collection, with a visible focus', async ({
+  test('Tab goes through each Image, its Designer, its Collection and its Like, with a visible focus', async ({
     page,
   }) => {
     await expect(page.locator('.shot')).toHaveCount(10);
@@ -346,6 +346,9 @@ test.describe('the Feed', () => {
     await expect(first.locator('.over')).toHaveCSS('opacity', '1');
     await page.keyboard.press('Tab');
     await expect(first.locator('.when a')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(first.locator('.like')).toBeFocused();
+    await expect(first.locator('.like')).toHaveCSS('outline-style', 'solid');
     await page.keyboard.press('Tab');
     await expect(page.locator('.shot').nth(1).locator('a.pic')).toBeFocused();
     await expect(page.locator('.shot').nth(1).locator('a.pic')).toHaveCSS('outline-style', 'solid');

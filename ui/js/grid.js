@@ -4,6 +4,7 @@
 
 import { altText, lookName, seasonName } from './catalogue.js';
 import { h } from './dom.js';
+import { bindLikes, isLiked, likeButton } from './marks.js';
 
 /** The room between thumbnails, in pixels. */
 const GAP = 8;
@@ -36,20 +37,27 @@ function shot(image) {
 
   return h('article', { class: 'shot', 'data-id': String(image.id) }, [
     pic,
+    h('p', { class: 'marks' }, [isLiked(image) ? 'Liked' : '']),
     h('div', { class: 'over' }, [
       h('p', { class: 'who' }, [h('a', { href: `/designers/${designer.id}` }, [designer.name])]),
       h('p', { class: 'when' }, [
         h('a', { href: `/collections/${image.collection.id}` }, [seasonName(season)]),
         ` · ${lookName(image)}`,
       ]),
+      h('p', { class: 'acts' }, [likeButton(image)]),
     ]),
   ]);
 }
 
+/** @param {import('./catalogue.js').ImageItem} image */
+const ratioOf = ({ renditions: { thumbnail } }) => thumbnail.height / thumbnail.width;
+
 /** A Grid that is not yet in the page: add Images to it, and put `node` on the page. */
 export function createGrid() {
   const node = h('div', { class: 'items grid' });
-  /** @type {{ node: HTMLElement, ratio: number }[]} */
+  const life = new AbortController();
+  bindLikes(node, life.signal);
+  /** @type {{ id: number, node: HTMLElement, ratio: number }[]} */
   const placed = [];
   let width = 0;
   let columnWidth = 0;
@@ -98,14 +106,36 @@ export function createGrid() {
       const nodes = images.map(shot);
       const from = placed.length;
       placed.push(
-        ...nodes.map((n, i) => {
-          const { width: w, height: ht } = images[i].renditions.thumbnail;
-          return { node: n, ratio: ht / w };
-        }),
+        ...nodes.map((n, i) => ({ id: images[i].id, node: n, ratio: ratioOf(images[i]) })),
       );
       node.append(...nodes);
       if (width) place(from);
       else relayout();
+    },
+    /**
+     * Takes an Image out and closes the gap it leaves.
+     *
+     * @param {number} id
+     */
+    remove(id) {
+      const at = placed.findIndex((item) => item.id === id);
+      if (at < 0) return;
+      placed[at].node.remove();
+      placed.splice(at, 1);
+      relayout();
+    },
+    /**
+     * Puts an Image back at a place in the list.
+     *
+     * @param {import('./catalogue.js').ImageItem} image
+     * @param {number} index
+     */
+    put(image, index) {
+      const at = Math.min(index, placed.length);
+      const made = shot(image);
+      placed.splice(at, 0, { id: image.id, node: made, ratio: ratioOf(image) });
+      node.insertBefore(made, placed[at + 1]?.node ?? null);
+      relayout();
     },
     /** Lays the Images out now that the Grid is on the page, so they can be scrolled to at once. */
     attached() {
@@ -113,6 +143,7 @@ export function createGrid() {
     },
     /** Stops watching the page and lets go of the Images: the Grid is not used again. */
     dispose() {
+      life.abort();
       resize.disconnect();
       placed.length = 0;
       node.replaceChildren();

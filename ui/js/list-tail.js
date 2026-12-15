@@ -14,6 +14,7 @@ const NEAR = 1600;
  * @property {{ title: string, text: string }} empty What an empty list says.
  * @property {string} end What the end of the list says.
  * @property {{ href: string, text: string }} badLink Where a wrong link goes instead.
+ * @property {() => number} [count] How many Images the list holds now, which can be fewer than the pager loaded.
  * @property {() => void} startAgain Clears what was drawn and starts from the first page.
  */
 
@@ -32,8 +33,11 @@ function bigWords(title, text) {
  * @param {() => { retry: () => unknown, restart: () => unknown, more: () => unknown }} pager
  *   Given late, because the pager is made with the tail's `show`.
  */
-export function listTail({ empty, end, badLink, startAgain }, pager) {
+export function listTail({ empty, end, badLink, count, startAgain }, pager) {
   const node = h('div', { class: 'tail', 'aria-live': 'polite' });
+  /** @type {import('./pager.js').PagerState | undefined} */
+  let last;
+  const size = count ?? (() => last?.count ?? 0);
 
   /** @param {import('./pager.js').PagerState} state */
   function failed({ error, count, cursor }) {
@@ -65,16 +69,22 @@ export function listTail({ empty, end, badLink, startAgain }, pager) {
 
   /** @param {import('./pager.js').PagerState} state */
   function show(state) {
+    last = state;
     if (state.status === 'loading') return node.replaceChildren(timer());
     if (state.status === 'ended') {
       return node.replaceChildren(
-        state.count ? h('p', { class: 'end' }, [end]) : bigWords(empty.title, empty.text),
+        size() ? h('p', { class: 'end' }, [end]) : bigWords(empty.title, empty.text),
       );
     }
     if (state.status === 'failed' && state.error) return node.replaceChildren(failed(state));
     node.replaceChildren();
     // A short page, even an empty one, still has a cursor: keep going while the end is near.
     if (state.status === 'idle') requestAnimationFrame(() => near() && pager().more());
+  }
+
+  /** Draws the end again, for a list whose Images changed after it ended. */
+  function refresh() {
+    if (last?.status === 'ended') show(last);
   }
 
   const near = () => node.isConnected && node.getBoundingClientRect().top < innerHeight + NEAR;
@@ -88,5 +98,5 @@ export function listTail({ empty, end, badLink, startAgain }, pager) {
   /** Stops watching for the end of the list: call it when the list leaves the page. */
   const dispose = () => watch.disconnect();
 
-  return { node, show, dispose };
+  return { node, show, refresh, dispose };
 }

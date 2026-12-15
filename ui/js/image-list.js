@@ -6,7 +6,10 @@
 
 import { h } from './dom.js';
 import { createGrid } from './grid.js';
+import { lookName } from './catalogue.js';
+import { hush, say } from './frame.js';
 import { listTail } from './list-tail.js';
+import { isLiked, onMark, seen, toggleLike } from './marks.js';
 import { createOneAtATime } from './one-at-a-time.js';
 import { createPager } from './pager.js';
 import { currentView, onView, viewSwitch } from './views.js';
@@ -28,6 +31,7 @@ import { currentView, onView, viewSwitch } from './views.js';
  * @property {{ href: string, text: string }} badLink Where a wrong link goes instead.
  * @property {(items: import('./catalogue.js').ImageItem[]) => void} [onFirst] Called with the first Images that come, and again when the list starts over.
  * @property {number} [current] The id of the Image the page is about, which the list marks where it shows it.
+ * @property {boolean} [onlyLiked] Whether an Image that is un-Liked leaves the list, with an undo in the dock.
  * @property {unknown} [restored] What `save` gave when the User left this list, to draw it again as it was.
  */
 
@@ -53,7 +57,16 @@ function isSnapshot(value) {
  * @param {ListOptions} options
  * @returns {{ node: HTMLElement, line: HTMLElement, dispose: () => void, save: () => ListSnapshot, attached: () => void, restoreFocus: () => boolean }}
  */
-export function imageList({ load, empty, end, badLink, current, onFirst, restored }) {
+export function imageList({
+  load,
+  empty,
+  end,
+  badLink,
+  current,
+  onFirst,
+  restored,
+  onlyLiked = false,
+}) {
   /** Marks the current Image, once it is in the view. */
   function mark() {
     if (current === undefined) return;
@@ -72,10 +85,13 @@ export function imageList({ load, empty, end, badLink, current, onFirst, restore
   // Every Image that came, in order: a view draws from this list, not from the Grid's DOM.
   /** @type {import('./catalogue.js').ImageItem[]} */
   const loaded = [];
+  /** Images that left the list because they were un-Liked, by id, with the place each had. @type {Map<number, { image: import('./catalogue.js').ImageItem, index: number }>} */
+  const left = new Map();
   const tail = listTail(
     {
       empty,
       end,
+      count: () => loaded.length,
       badLink,
       startAgain() {
         loaded.length = 0;
@@ -128,13 +144,47 @@ export function imageList({ load, empty, end, badLink, current, onFirst, restore
     if (place) view.node.querySelector(`[data-id="${place}"]`)?.scrollIntoView({ block: 'start' });
   }, life.signal);
 
+  if (onlyLiked) {
+    onMark(({ id, liked }) => {
+      if (gone) return;
+      const at = loaded.findIndex((image) => image.id === id);
+      if (!liked && at >= 0) {
+        const [image] = loaded.splice(at, 1);
+        left.set(id, { image, index: at });
+        view.remove(id);
+        say(`${lookName(image)} by ${image.collection.designer.name} left your Likes.`, {
+          label: 'Like it again',
+          run: () => {
+            hush();
+            void toggleLike(id);
+          },
+        });
+      } else if (liked && left.has(id)) {
+        const back = left.get(id);
+        left.delete(id);
+        if (!back) return;
+        const index = Math.min(back.index, loaded.length);
+        loaded.splice(index, 0, back.image);
+        view.put(back.image, index);
+      } else return;
+      tail.refresh();
+    }, life.signal);
+  }
+
   const pager = createPager({
-    load,
+    load: async (cursor) => {
+      const sent = performance.now();
+      const page = await load(cursor);
+      seen(page.items, sent);
+      return page;
+    },
     onPage(items) {
       if (gone) return;
-      if (!loaded.length && items.length) onFirst?.(items);
-      loaded.push(...items);
-      view.add(items);
+      // An Image that is un-Liked while its page was on the way never comes in.
+      const fresh = onlyLiked ? items.filter(isLiked) : items;
+      if (!loaded.length && fresh.length) onFirst?.(fresh);
+      loaded.push(...fresh);
+      view.add(fresh);
       mark();
     },
     onState(state) {
@@ -145,7 +195,8 @@ export function imageList({ load, empty, end, badLink, current, onFirst, restore
   });
   if (before) {
     // Drawn again from what came before, with nothing loaded: the pager goes on from its cursor.
-    loaded.push(...before.items);
+    // An Image un-Liked elsewhere since the User left does not come back.
+    loaded.push(...(onlyLiked ? before.items.filter(isLiked) : before.items));
     view.add(loaded);
     mark();
     tail.show(pager.state());

@@ -294,6 +294,51 @@ main:has(~ #dock:not([hidden])) .door {
   font-weight: 700;
 }
 
+.shot {
+  .pic {
+    display: block;
+    block-size: calc(100% - var(--cap));
+    background: var(--unexposed);
+
+    &:hover {
+      background: var(--unexposed);
+    }
+  }
+  img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+  /* The Designer and the Collection show on hover and on focus. */
+  .over {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 8px 8px 9px;
+    font-size: 13px;
+    font-weight: 600;
+    background: var(--card);
+    opacity: 0;
+    pointer-events: none;
+  }
+  &:hover .over,
+  &:focus-within .over {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .who {
+    font-size: 14px;
+    font-weight: 800;
+  }
+  .acts {
+    margin-block-start: 8px;
+  }
+  .btn {
+    padding: 4px 10px;
+    font-size: 13px;
+  }
+}
+
 /* ---------- the dock ---------- */
 
 #dock {
@@ -400,7 +445,8 @@ main:has(~ #dock:not([hidden])) .door {
   }
 }
 
-.page.feed {
+.page.feed,
+.page.likes {
   padding-block-end: calc(var(--dock-h) + 40px);
 }
 
@@ -423,41 +469,29 @@ main:has(~ #dock:not([hidden])) .door {
   }
 }
 
-.shot {
-  .pic {
-    display: block;
-    block-size: calc(100% - var(--cap));
-    background: var(--unexposed);
+/* The Like button of an Image is on yellow while it is Liked: only the User sees it. */
+.like[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--you);
 
-    &:hover {
-      background: var(--unexposed);
-    }
+  &:hover {
+    color: var(--you);
+    background: var(--ink);
   }
-  img {
-    display: block;
-    inline-size: 100%;
-    block-size: 100%;
-    object-fit: cover;
-  }
-  /* The Designer and the Collection show on hover and on focus. */
-  .over {
-    position: absolute;
-    inset: auto 0 0;
-    padding: 8px 8px 9px;
-    font-size: 13px;
-    font-weight: 600;
-    background: var(--card);
-    opacity: 0;
-    pointer-events: none;
-  }
-  &:hover .over,
-  &:focus-within .over {
-    opacity: 1;
-    pointer-events: auto;
-  }
-  .who {
-    font-size: 14px;
-    font-weight: 800;
+}
+
+/* The Grid marks a Liked Image on its corner, as the hover words are not always there. */
+.shot .marks {
+  position: absolute;
+  inset: 0 auto auto 0;
+  padding: 2px 7px;
+  font-size: 12px;
+  font-weight: 800;
+  background: var(--you);
+  pointer-events: none;
+
+  &:empty {
+    display: none;
   }
 }
 
@@ -478,6 +512,9 @@ main:has(~ #dock:not([hidden])) .door {
     }
     .when {
       display: none;
+    }
+    .acts {
+      margin-block-start: 4px;
     }
   }
 }

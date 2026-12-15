@@ -160,7 +160,7 @@ test.describe('Back to a list', () => {
       const asked = requests.length;
 
       const opened = await onScreen(page);
-      await page.locator(`[data-id="${opened}"] a.pic`).click();
+      await page.locator(`[data-id="${opened}"] a.pic`).click({ position: { x: 20, y: 20 } });
       await expect(page).toHaveURL(`/images/${opened}`);
       const at = await page.evaluate(
         () => /** @type {Window & { leftAt?: number }} */ (window).leftAt,
@@ -235,7 +235,7 @@ test.describe('Back to a list', () => {
     const filtered = await ids(page);
     expect(filtered.length).toBeGreaterThan(0);
     const opened = filtered[0];
-    await page.locator(`[data-id="${opened}"] a.pic`).click();
+    await page.locator(`[data-id="${opened}"] a.pic`).click({ position: { x: 20, y: 20 } });
     await expect(page).toHaveURL(`/images/${opened}`);
 
     await page.goBack();
