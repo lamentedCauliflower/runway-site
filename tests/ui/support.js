@@ -158,7 +158,7 @@ export async function signedIn(page, account, next = '/') {
  *
  * @param {Request} request
  * @param {string} email
- * @param {'/verify-email' | '/reset-password'} path
+ * @param {'/verify-email' | '/reset-password' | '/confirm-email'} path
  */
 export async function linkFromMail(request, email, path) {
   /** @type {string | undefined} */

@@ -80,3 +80,15 @@ export async function signOut() {
   }
   user = null;
 }
+
+/**
+ * Remembers the User the API answered with after a change to the account.
+ *
+ * @param {unknown} data The API's body.
+ * @returns {User}
+ * @throws {ApiError} When it is not a User.
+ */
+export function rememberUser(data) {
+  user = asUser(data);
+  return user;
+}
