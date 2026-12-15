@@ -34,8 +34,12 @@ const saves = new Map();
 /** The call each Image and Board is waiting on, keyed `image:board`. @type {Map<string, Promise<unknown>>} */
 const saveQueue = new Map();
 
-/** Another User may sign in: nothing this User liked or Saved, or was shown, is kept. */
+/** Counts the Users the site has had: a call one made is not answered for the next. */
+let generation = 0;
+
+/** Another User may sign in: nothing this User liked or Saved, or was shown, is kept, and calls still on their way are let go of. */
 export function resetMarks() {
+  generation += 1;
   for (const map of [marks, known, touched, queue, saves, saveQueue]) map.clear();
 }
 
@@ -136,6 +140,7 @@ export function savedOn(image) {
 export function toggleSave(id, board) {
   const image = known.get(id);
   if (!image) return Promise.resolve(undefined);
+  const user = generation;
   const was = isSaved(image, board);
   const now = !was;
   const mine = saves.get(id) ?? new Map();
@@ -149,6 +154,8 @@ export function toggleSave(id, board) {
   announceSave(id);
 
   const send = async () => {
+    // Not sent, nor answered, for a User who has since signed out.
+    if (user !== generation) return undefined;
     /** @type {unknown} */
     let failure;
     try {
@@ -156,6 +163,7 @@ export function toggleSave(id, board) {
     } catch (error) {
       failure = error;
     }
+    if (user !== generation) return undefined;
     mark.calls -= 1;
     if (failure === undefined) {
       mark.confirmed = now;
@@ -215,6 +223,7 @@ function set(id, liked) {
 export function toggleLike(id) {
   const image = known.get(id);
   if (!image) return Promise.resolve();
+  const user = generation;
   const was = isLiked(image);
   const now = !was;
   const mark = marks.get(id) ?? { liked: was, calls: 0, confirmed: was };
@@ -223,6 +232,8 @@ export function toggleLike(id) {
   announce(id, now);
 
   const send = async () => {
+    // Not sent, nor answered, for a User who has since signed out.
+    if (user !== generation) return;
     /** @type {unknown} */
     let failure;
     try {
@@ -230,6 +241,7 @@ export function toggleLike(id) {
     } catch (error) {
       failure = error;
     }
+    if (user !== generation) return;
     const current = marks.get(id);
     if (current) {
       current.calls -= 1;

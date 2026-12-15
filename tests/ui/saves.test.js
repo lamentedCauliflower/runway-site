@@ -362,6 +362,109 @@ test.describe('Save', () => {
     await expect(board(page, 'Private to B')).toHaveAttribute('aria-pressed', 'false');
     await expect(panel(page).getByText('Private to A')).toHaveCount(0);
   });
+
+  /**
+   * Holds the first call to `url` that `method` makes, and lets the rest through.
+   * `release` answers the held call with `status`, and resolves once it is answered.
+   *
+   * @param {Page} page
+   * @param {RegExp} url
+   * @param {string} method
+   */
+  async function holdFirst(page, url, method) {
+    /** @type {(status: number) => Promise<void>} */
+    let release = async () => {};
+    let held = false;
+    await page.route(url, async (route) => {
+      if (held || route.request().method() !== method) return route.continue();
+      held = true;
+      release = async (status) => {
+        await route.fulfill({
+          status,
+          contentType: 'application/json',
+          body: JSON.stringify({ code: 'internal', message: 'it broke' }),
+        });
+      };
+    });
+    return {
+      release: (/** @type {number} */ status) => release(status),
+      isHeld: () => held,
+    };
+  }
+
+  /** Signs the User out and the next in, in the same page, and back to the Feed. @param {Page} page @param {import('@playwright/test').APIRequestContext} request */
+  async function nextUser(page, request) {
+    await page
+      .getByRole('navigation', { name: 'Places' })
+      .getByRole('button', { name: 'Sign out' })
+      .click();
+    await expect(page).toHaveURL(/\/sign-in$/);
+    await signInThroughForm(page, await newUser(request));
+    await page
+      .getByRole('navigation', { name: 'Places' })
+      .getByRole('link', { name: 'Feed' })
+      .click();
+    await expect(page.locator('.shot').first()).toBeVisible();
+  }
+
+  test('a Like of the last User still on its way does not undo the next User’s Like', async ({
+    page,
+    request,
+  }) => {
+    const shot = page.locator('.shot').first();
+    const id = Number(await shot.getAttribute('data-id'));
+    const held = await holdFirst(page, new RegExp(`/api/images/${id}/like$`), 'PUT');
+    await shot.hover();
+    await shot.locator('.like').click();
+    await expect.poll(held.isHeld).toBe(true);
+
+    await nextUser(page, request);
+    const same = page.locator(`.shot[data-id="${id}"]`);
+    await same.hover();
+    await same.locator('.like').click();
+    await expect(same.locator('.like')).toHaveAttribute('aria-pressed', 'true');
+    await expect
+      .poll(async () => {
+        const { items } = await (await page.request.get('/api/likes')).json();
+        return /** @type {{ id: number }[]} */ (items).map((image) => image.id);
+      })
+      .toEqual([id]);
+
+    const answered = page.waitForResponse(
+      (response) => response.url().endsWith(`/api/images/${id}/like`) && response.status() === 500,
+    );
+    await held.release(500);
+    await answered;
+    // Let the answer reach the page's code.
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
+    await expect(same.locator('.like')).toHaveAttribute('aria-pressed', 'true');
+    await expect(status(page)).not.toContainText('isn’t Liked');
+    expect(await page.locator('#dock .status').allTextContents()).not.toContain('it broke');
+  });
+
+  test('a Save of the last User still on its way does not put its failure to the next User', async ({
+    page,
+    request,
+  }) => {
+    const [mine] = await makeBoards(page, ['Private to A']);
+    const shot = page.locator('.shot').first();
+    const id = Number(await shot.getAttribute('data-id'));
+    const held = await holdFirst(page, new RegExp(`/api/boards/${mine}/saves/${id}$`), 'PUT');
+    await pressSave(shot);
+    await board(page, 'Private to A').click();
+    await expect.poll(held.isHeld).toBe(true);
+    await page.keyboard.press('Escape');
+
+    await nextUser(page, request);
+    const answered = page.waitForResponse(
+      (response) => response.url().endsWith(`/saves/${id}`) && response.status() === 500,
+    );
+    await held.release(500);
+    await answered;
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
+    await expect(status(page)).not.toContainText('isn’t on');
+    await expect(page.locator(`.shot[data-id="${id}"] .save`)).toHaveText('Save');
+  });
 });
 
 test.describe('Save on a phone, 360 px wide, by touch', () => {

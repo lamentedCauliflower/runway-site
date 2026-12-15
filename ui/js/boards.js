@@ -62,7 +62,8 @@ function load() {
     .then(asBoards)
     .then(
       (boards) => {
-        if (mine !== generation) return boards;
+        // A list asked for by a User who has since signed out is not handed to the next.
+        if (mine !== generation) return [];
         for (const board of boards) names.set(board.id, board.name);
         dispatchEvent(new Event(EVENT));
         return boards;
