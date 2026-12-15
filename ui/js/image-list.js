@@ -1,12 +1,15 @@
 // The list of Images every list of the site uses: it pages by `next_cursor`
 // as the User nears the end, and shows the loading, the end, the empty and the
-// failure states. The Images are kept by the pager and drawn by a view (the
-// Grid; One at a time comes later), so the two stay apart.
+// failure states. The Images are kept by the list and drawn by a view (the
+// Grid or One at a time), so the two stay apart: switching views draws the same
+// loaded Images again, at the place the User was at, and loads nothing.
 
-import { createGrid } from './grid.js';
 import { h } from './dom.js';
+import { createGrid } from './grid.js';
 import { timer } from './loading.js';
+import { createOneAtATime } from './one-at-a-time.js';
 import { createPager } from './pager.js';
+import { currentView, onView, viewSwitch } from './views.js';
 import { curve, failTitle, saysOf } from './words.js';
 
 /** How far below the screen the end of the list may be before the next page loads, in pixels. */
@@ -29,18 +32,54 @@ function bigWords(title, text) {
 }
 
 /**
- * A list of Images, paged and drawn as a Grid.
+ * A list of Images, paged and drawn in the view the User chose: `node` goes on
+ * the page, and `line` (the switch between the views) in the dock.
  *
  * @param {ListOptions} options
- * @returns {HTMLElement}
+ * @returns {{ node: HTMLElement, line: HTMLElement, dispose: () => void }}
  */
 export function imageList({ load, empty, end, badLink }) {
-  const grid = createGrid();
+  /** @param {import('./views.js').View} choice */
+  const make = (choice) => (choice === 'one' ? createOneAtATime() : createGrid());
+  let shown = currentView();
+  let view = make(shown);
+  // Aborted by `dispose`: the list's listeners go with it, whatever view is in it.
+  const life = new AbortController();
+  let gone = false;
   // Every Image that came, in order: a view draws from this list, not from the Grid's DOM.
   /** @type {import('./catalogue.js').ImageItem[]} */
   const loaded = [];
   const tail = h('div', { class: 'tail', 'aria-live': 'polite' });
-  const root = h('section', { class: 'images' }, [grid.node, tail]);
+  const root = h('section', { class: 'images' }, [view.node, tail]);
+
+  /** The Image at the top of the screen (not the first in DOM order: the Grid's columns reorder), which a switch of views keeps there. */
+  function anchor() {
+    if (!root.isConnected) return undefined;
+    /** @type {Element | undefined} */
+    let found;
+    let least = Number.POSITIVE_INFINITY;
+    for (const child of view.node.children) {
+      const { top, bottom } = child.getBoundingClientRect();
+      if (bottom > 80 && top < innerHeight && top < least) {
+        found = child;
+        least = top;
+      }
+    }
+    return found;
+  }
+
+  onView((choice) => {
+    if (choice === shown) return;
+    const place = anchor()?.getAttribute('data-id');
+    shown = choice;
+    const next = make(choice);
+    next.add(loaded);
+    view.node.replaceWith(next.node);
+    view.dispose();
+    view = next;
+    view.attached();
+    if (place) view.node.querySelector(`[data-id="${place}"]`)?.scrollIntoView({ block: 'start' });
+  }, life.signal);
 
   /** @param {import('./pager.js').PagerState} state */
   function showTail(state) {
@@ -69,7 +108,7 @@ export function imageList({ load, empty, end, badLink }) {
       action = h('button', { class: 'btn', type: 'button' }, ['Start the list again']);
       action.addEventListener('click', () => {
         loaded.length = 0;
-        grid.clear();
+        view.clear();
         pager.restart();
       });
     } else if (error.retryable) {
@@ -86,10 +125,12 @@ export function imageList({ load, empty, end, badLink }) {
   const pager = createPager({
     load,
     onPage(items) {
+      if (gone) return;
       loaded.push(...items);
-      grid.add(items);
+      view.add(items);
     },
     onState(state) {
+      if (gone) return;
       showTail(state);
       // A short page, even an empty one, still has a cursor: keep going while the end is near.
       if (state.status === 'idle') requestAnimationFrame(() => near() && pager.more());
@@ -98,9 +139,19 @@ export function imageList({ load, empty, end, badLink }) {
 
   const near = () => tail.isConnected && tail.getBoundingClientRect().top < innerHeight + NEAR;
 
-  new IntersectionObserver((seen) => seen.some((entry) => entry.isIntersecting) && pager.more(), {
-    rootMargin: `0px 0px ${NEAR}px 0px`,
-  }).observe(tail);
+  const watch = new IntersectionObserver(
+    (seen) => seen.some((entry) => entry.isIntersecting) && pager.more(),
+    { rootMargin: `0px 0px ${NEAR}px 0px` },
+  );
+  watch.observe(tail);
 
-  return root;
+  /** Lets go of what the list holds outside its own nodes: call it when the list leaves the page. */
+  function dispose() {
+    gone = true;
+    life.abort();
+    watch.disconnect();
+    view.dispose();
+  }
+
+  return { node: root, line: viewSwitch(life.signal), dispose };
 }
