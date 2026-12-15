@@ -26,7 +26,8 @@ import { ApiError, isRecord } from './api.js';
  * @property {string | null} next_cursor `null` at the end of the list.
  */
 
-const TERM = /** @type {Record<string, string>} */ ({
+/** The Season terms the API names, each with the words the site uses. */
+export const TERM = /** @type {Record<string, string>} */ ({
   spring_summer: 'Spring / Summer',
   fall_winter: 'Fall / Winter',
   prefall: 'Prefall',
@@ -81,23 +82,49 @@ const CATEGORY = /** @type {Record<string, string>} */ ({
 const GENDER = /** @type {Record<string, string>} */ ({ women: 'Women', men: 'Men' });
 
 /**
+ * A Collection's category, gender and city in words, as the line under its
+ * Season: "Ready-to-Wear · Women · Paris".
+ *
+ * @param {{ category?: string, gender?: string, city?: { name: string } | null }} collection
+ */
+export function collectionLine({ category, gender, city }) {
+  return [category && CATEGORY[category], gender && GENDER[gender], city?.name]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/**
  * The line under an Image in One at a time: its category, gender and city, and
  * its kind when it is not a runway Image.
  *
  * @param {ImageItem} image
  */
 export function placeLine(image) {
-  const { category, gender, city } = image.collection;
   const { kind } = image.image_collection;
-  return [
-    category && CATEGORY[category],
-    gender && GENDER[gender],
-    city?.name,
-    kind !== 'runway' && KIND[kind],
-  ]
+  return [collectionLine(image.collection), kind !== 'runway' && KIND[kind]]
     .filter(Boolean)
     .join(' · ');
 }
+
+/**
+ * The name of a kind of Image Collection.
+ *
+ * @param {string} kind
+ */
+export function kindName(kind) {
+  return kind === 'runway' ? 'Runway' : (KIND[kind] ?? kind);
+}
+
+/**
+ * @typedef {object} CollectionDetail
+ * @property {number} id
+ * @property {{ id: number, name: string }} designer
+ * @property {Season} season
+ * @property {string} [category]
+ * @property {string} [gender]
+ * @property {{ name: string } | null} [city]
+ * @property {{ id: number, kind: string }[]} image_collections
+ */
 
 /** @param {unknown} value @returns {value is Rendition} */
 const isRendition = (value) =>
@@ -158,6 +185,42 @@ export function asImagesPage(data) {
 }
 
 /**
+ * Checks that what the API sent is a Collection, so nothing else is drawn as one.
+ *
+ * @param {unknown} data
+ * @returns {CollectionDetail}
+ * @throws {ApiError} When it is not.
+ */
+export function asCollection(data) {
+  if (isRecord(data) && typeof data.id === 'number') {
+    const { designer, season, category, gender, city, image_collections: sets } = data;
+    const optionalText = (/** @type {unknown} */ v) => v === undefined || typeof v === 'string';
+    if (
+      isRecord(designer) &&
+      typeof designer.id === 'number' &&
+      typeof designer.name === 'string' &&
+      isRecord(season) &&
+      typeof season.year === 'number' &&
+      typeof season.term === 'string' &&
+      optionalText(category) &&
+      optionalText(gender) &&
+      (city === undefined || city === null || (isRecord(city) && typeof city.name === 'string')) &&
+      Array.isArray(sets) &&
+      sets.every(
+        (set) => isRecord(set) && typeof set.id === 'number' && typeof set.kind === 'string',
+      )
+    ) {
+      return /** @type {CollectionDetail} */ (data);
+    }
+  }
+  throw new ApiError({
+    status: 200,
+    code: 'internal',
+    message: 'the site answered with something that is not a Collection',
+  });
+}
+
+/**
  * Checks that what the API sent is one Image, so nothing else is drawn as one.
  *
  * @param {unknown} data
@@ -208,15 +271,6 @@ export function showName(image) {
  * @property {ImageItem | null} cover
  * @property {CollectionItem[]} collections Newest Season first.
  */
-
-/**
- * A Collection's Category, Gender and City in one line, as far as they are known.
- *
- * @param {CollectionItem} collection
- */
-export function collectionLine({ category, gender, city }) {
-  return [CATEGORY[category], GENDER[gender], city?.name].filter(Boolean).join(' · ');
-}
 
 /** @param {unknown} value @returns {value is ImageItem | null} */
 const isCover = (value) => value === null || isImage(value);
@@ -291,3 +345,62 @@ function notAnswer(what) {
     message: `the site answered with something that is not ${what}`,
   });
 }
+
+/**
+ * @typedef {{ id: number, name: string }} NamedDesigner
+ * @typedef {{ id: number, name: string, country: string }} City
+ */
+
+/** @param {unknown} value @returns {value is NamedDesigner} */
+const isDesigner = (value) =>
+  isRecord(value) && typeof value.id === 'number' && typeof value.name === 'string';
+
+/** @param {unknown} value @returns {value is City} */
+const isCity = (value) =>
+  isDesigner(value) && 'country' in value && typeof value.country === 'string';
+
+/** @param {unknown} value @returns {value is Season} */
+const isSeason = (value) =>
+  isRecord(value) && typeof value.year === 'number' && typeof value.term === 'string';
+
+/**
+ * The `items` of a list answer, each one checked by `is`.
+ *
+ * @template T
+ * @param {unknown} data
+ * @param {(value: unknown) => value is T} is
+ * @param {string} what
+ * @returns {T[]}
+ * @throws {ApiError} When it is not a list of them.
+ */
+function listOf(data, is, what) {
+  if (isRecord(data) && Array.isArray(data.items) && data.items.every(is)) return data.items;
+  throw notAnswer(what);
+}
+
+/**
+ * Checks that the API sent a list of Designers.
+ *
+ * @param {unknown} data
+ * @returns {NamedDesigner[]}
+ * @throws {ApiError} When it is not a list of Designers.
+ */
+export const asDesigners = (data) => listOf(data, isDesigner, 'a list of Designers');
+
+/**
+ * Checks that the API sent a list of Cities.
+ *
+ * @param {unknown} data
+ * @returns {City[]}
+ * @throws {ApiError} When it is not a list of Cities.
+ */
+export const asCities = (data) => listOf(data, isCity, 'a list of Cities');
+
+/**
+ * Checks that the API sent a list of Seasons.
+ *
+ * @param {unknown} data
+ * @returns {Season[]}
+ * @throws {ApiError} When it is not a list of Seasons.
+ */
+export const asSeasons = (data) => listOf(data, isSeason, 'a list of Seasons');

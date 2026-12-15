@@ -9,9 +9,10 @@ import { imageList } from '../image-list.js';
 /**
  * The My Likes page: the User's Liked Images in a list of the two views.
  *
+ * @param {import('../router.js').Context} context
  * @returns {import('../router.js').Page}
  */
-export function likesPage() {
+export function likesPage({ restored }) {
   const list = imageList({
     load: async (cursor) => asImagesPage(await api('GET', '/likes', { query: { cursor } })),
     empty: {
@@ -21,6 +22,7 @@ export function likesPage() {
     end: 'That’s every Like.',
     badLink: { href: '/likes', text: 'Open your Likes from the newest' },
     onlyLiked: true,
+    restored,
   });
 
   return {
@@ -34,5 +36,8 @@ export function likesPage() {
     ]),
     line: list.line,
     dispose: list.dispose,
+    save: list.save,
+    attached: list.attached,
+    restoreFocus: list.restoreFocus,
   };
 }
