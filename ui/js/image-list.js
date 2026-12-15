@@ -36,13 +36,16 @@ function bigWords(title, text) {
  * the page, and `line` (the switch between the views) in the dock.
  *
  * @param {ListOptions} options
- * @returns {{ node: HTMLElement, line: HTMLElement }}
+ * @returns {{ node: HTMLElement, line: HTMLElement, dispose: () => void }}
  */
 export function imageList({ load, empty, end, badLink }) {
   /** @param {import('./views.js').View} view */
   const make = (view) => (view === 'one' ? createOneAtATime() : createGrid());
   let shown = currentView();
   let grid = make(shown);
+  // Aborted by `dispose`: the list's listeners go with it, whatever view is in it.
+  const life = new AbortController();
+  let gone = false;
   // Every Image that came, in order: a view draws from this list, not from the Grid's DOM.
   /** @type {import('./catalogue.js').ImageItem[]} */
   const loaded = [];
@@ -65,17 +68,18 @@ export function imageList({ load, empty, end, badLink }) {
     return found;
   }
 
-  onView(root, (view) => {
+  onView((view) => {
     if (view === shown) return;
     const place = anchor()?.getAttribute('data-id');
     shown = view;
     const next = make(view);
     next.add(loaded);
     grid.node.replaceWith(next.node);
+    grid.dispose();
     grid = next;
     grid.attached();
     if (place) grid.node.querySelector(`[data-id="${place}"]`)?.scrollIntoView({ block: 'start' });
-  });
+  }, life.signal);
 
   /** @param {import('./pager.js').PagerState} state */
   function showTail(state) {
@@ -121,10 +125,12 @@ export function imageList({ load, empty, end, badLink }) {
   const pager = createPager({
     load,
     onPage(items) {
+      if (gone) return;
       loaded.push(...items);
       grid.add(items);
     },
     onState(state) {
+      if (gone) return;
       showTail(state);
       // A short page, even an empty one, still has a cursor: keep going while the end is near.
       if (state.status === 'idle') requestAnimationFrame(() => near() && pager.more());
@@ -133,9 +139,19 @@ export function imageList({ load, empty, end, badLink }) {
 
   const near = () => tail.isConnected && tail.getBoundingClientRect().top < innerHeight + NEAR;
 
-  new IntersectionObserver((seen) => seen.some((entry) => entry.isIntersecting) && pager.more(), {
-    rootMargin: `0px 0px ${NEAR}px 0px`,
-  }).observe(tail);
+  const watch = new IntersectionObserver(
+    (seen) => seen.some((entry) => entry.isIntersecting) && pager.more(),
+    { rootMargin: `0px 0px ${NEAR}px 0px` },
+  );
+  watch.observe(tail);
 
-  return { node: root, line: viewSwitch() };
+  /** Lets go of what the list holds outside its own nodes: call it when the list leaves the page. */
+  function dispose() {
+    gone = true;
+    life.abort();
+    watch.disconnect();
+    grid.dispose();
+  }
+
+  return { node: root, line: viewSwitch(life.signal), dispose };
 }

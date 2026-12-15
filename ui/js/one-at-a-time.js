@@ -81,6 +81,11 @@ export function createOneAtATime() {
     },
     /** Frames are sized by CSS, so there is nothing to lay out. */
     attached() {},
+    /** Stops watching the page and lets go of the Images: the view is not used again. */
+    dispose() {
+      near.disconnect();
+      node.replaceChildren();
+    },
     /** Takes every Image out. */
     clear() {
       near.disconnect();

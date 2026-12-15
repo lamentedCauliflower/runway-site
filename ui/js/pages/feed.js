@@ -48,5 +48,6 @@ export function feedPage({ url }) {
       list.node,
     ]),
     line: list.line,
+    dispose: list.dispose,
   };
 }

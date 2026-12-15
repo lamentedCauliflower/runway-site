@@ -34,29 +34,25 @@ export function chooseView(view) {
 }
 
 /**
- * Runs `run` with the view whenever it is chosen, for as long as `node` is on
- * the page: once it has been there and is gone, the listener goes too.
+ * Runs `run` with the view whenever it is chosen, until `signal` aborts: the
+ * owner of the listener aborts it when what it draws leaves the page.
  *
- * @param {Node} node
  * @param {(view: View) => void} run
+ * @param {AbortSignal} signal
  */
-export function onView(node, run) {
-  let seen = false;
-  /** @param {Event} event */
-  const listener = (event) => {
-    if (node.isConnected) seen = true;
-    else if (seen) return removeEventListener(EVENT, listener);
-    run(/** @type {CustomEvent<View>} */ (event).detail);
-  };
-  addEventListener(EVENT, listener);
+export function onView(run, signal) {
+  addEventListener(EVENT, (event) => run(/** @type {CustomEvent<View>} */ (event).detail), {
+    signal,
+  });
 }
 
 /**
  * The switch for the dock: a button for each view, the chosen one pressed.
  *
+ * @param {AbortSignal} signal Aborted when the switch leaves the dock.
  * @returns {HTMLElement}
  */
-export function viewSwitch() {
+export function viewSwitch(signal) {
   /** @type {[View, string][]} */
   const views = [
     ['grid', 'Grid'],
@@ -76,6 +72,6 @@ export function viewSwitch() {
     }
   };
   press(currentView());
-  onView(node, press);
+  onView(press, signal);
   return node;
 }

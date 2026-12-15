@@ -247,3 +247,76 @@ test.describe('One at a time on a phone', () => {
     await expect(page.locator('#dock .views')).toBeVisible();
   });
 });
+
+test.describe('the Feed lets go of what it watches', () => {
+  test.use({ viewport: { width: 640, height: 640 } });
+
+  test.beforeEach(async ({ page, request }) => {
+    // Counts the observers that are still watching something.
+    await page.addInitScript(() => {
+      const live = new Set();
+      for (const name of ['IntersectionObserver', 'ResizeObserver']) {
+        const Real = /** @type {any} */ (window)[name];
+        /** @type {any} */ (window)[name] = class extends Real {
+          /** @param {Element} target */
+          observe(target) {
+            live.add(this);
+            super.observe(target);
+          }
+          disconnect() {
+            live.delete(this);
+            super.disconnect();
+          }
+        };
+      }
+      /** @type {any} */ (window).liveObservers = () => live.size;
+    });
+    await signedIn(page, await newUser(request));
+  });
+
+  const live = (/** @type {import('@playwright/test').Page} */ page) =>
+    page.evaluate(() => /** @type {any} */ (window).liveObservers());
+
+  test('switching views back and forth leaves no observer of an old view behind', async ({
+    page,
+  }) => {
+    await expect(page.locator('.shot')).toHaveCount(10);
+    const before = await live(page);
+    for (let round = 0; round < 3; round++) {
+      await one(page).click();
+      await expect(page.locator('.items.one .frame')).toHaveCount(10);
+      await grid(page).click();
+      await expect(page.locator('.items.grid .shot')).toHaveCount(10);
+    }
+    expect(await live(page)).toBe(before);
+  });
+
+  test('leaving the Feed removes its observers and listeners, and a view chosen later draws nothing', async ({
+    page,
+  }) => {
+    await expect(page.locator('.shot')).toHaveCount(10);
+    expect(await live(page)).toBeGreaterThan(0);
+
+    await page.getByRole('link', { name: 'Likes' }).click();
+    await expect(page.locator('#dock .views')).toHaveCount(0);
+    expect(await live(page)).toBe(0);
+
+    // A leaked listener would draw a list off the page, and watch it.
+    await page.evaluate(() => dispatchEvent(new CustomEvent('runway:view', { detail: 'one' })));
+    expect(await live(page)).toBe(0);
+  });
+
+  test('a Feed visited again and again leaves nothing from the earlier visits', async ({
+    page,
+  }) => {
+    await expect(page.locator('.shot')).toHaveCount(10);
+    const once = await live(page);
+    for (let visit = 0; visit < 3; visit++) {
+      await page.getByRole('link', { name: 'Likes' }).click();
+      await expect(page.locator('#dock .views')).toHaveCount(0);
+      await page.getByRole('link', { name: 'Feed', exact: true }).click();
+      await expect(page.locator('.shot')).toHaveCount(10);
+    }
+    expect(await live(page)).toBe(once);
+  });
+});

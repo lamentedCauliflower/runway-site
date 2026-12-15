@@ -86,9 +86,10 @@ export function createGrid() {
     place(0);
   }
 
-  new ResizeObserver(() => {
+  const resize = new ResizeObserver(() => {
     if (node.clientWidth !== width) relayout();
-  }).observe(node);
+  });
+  resize.observe(node);
 
   return {
     node,
@@ -109,6 +110,12 @@ export function createGrid() {
     /** Lays the Images out now that the Grid is on the page, so they can be scrolled to at once. */
     attached() {
       relayout();
+    },
+    /** Stops watching the page and lets go of the Images: the Grid is not used again. */
+    dispose() {
+      resize.disconnect();
+      placed.length = 0;
+      node.replaceChildren();
     },
     /** Takes every Image out. */
     clear() {
