@@ -482,17 +482,20 @@ test.describe('Save', () => {
       true,
     );
 
+    // The sample catalogue fits one page, so A's Feed is told there is a next one, and that is held.
     /** @type {(() => Promise<void>) | undefined} */
     let release;
-    await page.route(/\/api\/images\?.*cursor=/, async (route) => {
+    await page.route(/\/api\/images\?/, async (route) => {
       if (release) return route.continue();
-      release = () =>
-        route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ items: asA.items, next_cursor: null }),
-        });
+      const url = new URL(route.request().url());
+      if (url.searchParams.get('cursor') === null) {
+        const real = await (await route.fetch()).json();
+        return route.fulfill({ json: { ...real, next_cursor: 'p2' } });
+      }
+      release = () => route.fulfill({ json: { items: asA.items, next_cursor: null } });
     });
+    await page.goto('/?order=newest');
+    await expect(page.locator('.shot').first()).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await expect.poll(() => release !== undefined).toBe(true);
 
