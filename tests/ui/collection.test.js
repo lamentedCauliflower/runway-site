@@ -5,24 +5,36 @@ import { expect, test } from '@playwright/test';
 import { newUser, signedIn } from './support.js';
 
 /**
+ * @typedef {{ id: number, kind: string }} SampleImageCollection
+ * @typedef {{
+ *   id: number,
+ *   designer: { id: number, name: string },
+ *   image_collections: SampleImageCollection[],
+ * }} SampleCollection
+ */
+
+/**
  * The Collections of the sample catalogue, as the API gives them: one with a
  * runway and a details Image Collection, and one with no runway Image Collection.
  *
  * @param {import('@playwright/test').Page} page
  */
 async function sampleCollections(page) {
+  /** @type {{ items: { collection: { id: number } }[] }} */
   const feed = await (
     await page.request.get('/api/images', { params: { kind: 'all', order: 'newest' } })
   ).json();
-  const ids = [...new Set(feed.items.map((/** @type {any} */ i) => i.collection.id))];
+  const ids = [...new Set(feed.items.map((i) => i.collection.id))];
+  /** @type {SampleCollection[]} */
   const all = await Promise.all(
     ids.map(async (id) => (await page.request.get(`/api/collections/${id}`)).json()),
   );
-  const kinds = (/** @type {any} */ c) => c.image_collections.map((/** @type {any} */ s) => s.kind);
+  const kinds = (/** @type {SampleCollection} */ c) => c.image_collections.map((s) => s.kind);
   const rich = all.find((c) => kinds(c).includes('runway') && kinds(c).includes('details'));
   const noRunway = all.find((c) => !kinds(c).includes('runway'));
   expect(rich, 'a Collection with a runway and a details Image Collection').toBeTruthy();
   expect(noRunway, 'a Collection with no runway Image Collection').toBeTruthy();
+  if (!rich || !noRunway) throw new Error('the sample catalogue lacks a needed Collection');
   return { rich, noRunway };
 }
 
@@ -46,7 +58,7 @@ async function longShow(page, count) {
 }
 
 test.describe('a Collection', () => {
-  /** @type {{ rich: any, noRunway: any }} */
+  /** @type {{ rich: SampleCollection, noRunway: SampleCollection }} */
   let samples;
 
   test.beforeEach(async ({ page, request }) => {
@@ -148,10 +160,11 @@ test.describe('a Collection', () => {
     const detailIds = await page.locator('.shot').evaluateAll((n) => n.map((s) => s.dataset.id));
     expect(detailIds).not.toEqual(runwayIds);
     // The Images are those of that Image Collection, as the API lists them, in order.
+    /** @type {{ items: { id: number }[] }} */
     const api = await (
       await page.request.get(`/api/image-collections/${details.id}/images`)
     ).json();
-    expect(detailIds).toEqual(api.items.map((/** @type {any} */ i) => String(i.id)));
+    expect(detailIds).toEqual(api.items.map((i) => String(i.id)));
     await expect(page.locator('.exposure figcaption')).toContainText(/Details|Look/);
 
     await page.reload();
