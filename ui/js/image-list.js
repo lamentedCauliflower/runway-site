@@ -6,14 +6,10 @@
 
 import { h } from './dom.js';
 import { createGrid } from './grid.js';
-import { timer } from './loading.js';
+import { listTail } from './list-tail.js';
 import { createOneAtATime } from './one-at-a-time.js';
 import { createPager } from './pager.js';
 import { currentView, onView, viewSwitch } from './views.js';
-import { curve, failTitle, saysOf } from './words.js';
-
-/** How far below the screen the end of the list may be before the next page loads, in pixels. */
-const NEAR = 1600;
 
 /**
  * What a list keeps for Back and Forward: the Images that came, where its paging stands and the Image the User opened.
@@ -30,16 +26,10 @@ const NEAR = 1600;
  * @property {{ title: string, text: string }} empty What an empty list says.
  * @property {string} end What the end of the list says.
  * @property {{ href: string, text: string }} badLink Where a wrong link goes instead.
+ * @property {(items: import('./catalogue.js').ImageItem[]) => void} [onFirst] Called with the first Images that come, and again when the list starts over.
+ * @property {number} [current] The id of the Image the page is about, which the list marks where it shows it.
  * @property {unknown} [restored] What `save` gave when the User left this list, to draw it again as it was.
  */
-
-/**
- * @param {string} title
- * @param {string} text
- */
-function bigWords(title, text) {
-  return h('div', { class: 'empty' }, [curve(title, 'p'), h('p', { class: 'text' }, [text])]);
-}
 
 /** @param {unknown} value @returns {value is ListSnapshot} */
 function isSnapshot(value) {
@@ -63,7 +53,15 @@ function isSnapshot(value) {
  * @param {ListOptions} options
  * @returns {{ node: HTMLElement, line: HTMLElement, dispose: () => void, save: () => ListSnapshot, attached: () => void, restoreFocus: () => boolean }}
  */
-export function imageList({ load, empty, end, badLink, restored }) {
+export function imageList({ load, empty, end, badLink, current, onFirst, restored }) {
+  /** Marks the current Image, once it is in the view. */
+  function mark() {
+    if (current === undefined) return;
+    const found = view.node.querySelector(`[data-id="${current}"]`);
+    found?.classList.add('current');
+    found?.setAttribute('aria-current', 'true');
+  }
+
   /** @param {import('./views.js').View} choice */
   const make = (choice) => (choice === 'one' ? createOneAtATime() : createGrid());
   let shown = currentView();
@@ -74,8 +72,19 @@ export function imageList({ load, empty, end, badLink, restored }) {
   // Every Image that came, in order: a view draws from this list, not from the Grid's DOM.
   /** @type {import('./catalogue.js').ImageItem[]} */
   const loaded = [];
-  const tail = h('div', { class: 'tail', 'aria-live': 'polite' });
-  const root = h('section', { class: 'images' }, [view.node, tail]);
+  const tail = listTail(
+    {
+      empty,
+      end,
+      badLink,
+      startAgain() {
+        loaded.length = 0;
+        view.clear();
+      },
+    },
+    () => pager,
+  );
+  const root = h('section', { class: 'images' }, [view.node, tail.node]);
   const before = isSnapshot(restored) ? restored : undefined;
   /** The Image the User last opened from this list, which Back puts focus on. @type {string | undefined} */
   let opened = before?.opened;
@@ -109,67 +118,28 @@ export function imageList({ load, empty, end, badLink, restored }) {
     const place = anchor()?.getAttribute('data-id');
     shown = choice;
     const next = make(choice);
+    const previous = view;
     next.add(loaded);
-    view.node.replaceWith(next.node);
-    view.dispose();
     view = next;
+    mark();
+    previous.node.replaceWith(next.node);
+    previous.dispose();
     view.attached();
     if (place) view.node.querySelector(`[data-id="${place}"]`)?.scrollIntoView({ block: 'start' });
   }, life.signal);
-
-  /** @param {import('./pager.js').PagerState} state */
-  function showTail(state) {
-    if (state.status === 'loading') return tail.replaceChildren(timer());
-    if (state.status === 'ended') {
-      return tail.replaceChildren(
-        state.count ? h('p', { class: 'end' }, [end]) : bigWords(empty.title, empty.text),
-      );
-    }
-    if (state.status === 'failed' && state.error) return tail.replaceChildren(failed(state));
-    tail.replaceChildren();
-  }
-
-  /** @param {import('./pager.js').PagerState} state */
-  function failed({ error, count, cursor }) {
-    if (!error || error.code === 'unauthorized') return h('div', { class: 'fail' });
-    const wrong = error.status === 400;
-    const first = count === 0;
-    const text = h('p', { class: first ? 'text' : 'err' }, [saysOf(error)]);
-    const lead = first ? curve(wrong ? 'Wrong link' : failTitle(error.status), 'p') : null;
-    /** @type {HTMLElement | null} */
-    let action = null;
-    if (wrong && cursor === undefined) {
-      action = h('a', { class: 'btn', href: badLink.href }, [badLink.text]);
-    } else if (wrong) {
-      action = h('button', { class: 'btn', type: 'button' }, ['Start the list again']);
-      action.addEventListener('click', () => {
-        loaded.length = 0;
-        view.clear();
-        pager.restart();
-      });
-    } else if (error.retryable) {
-      action = h('button', { class: 'btn', type: 'button' }, ['Try again']);
-      action.addEventListener('click', () => pager.retry());
-    }
-    return h('div', { class: first ? 'fail empty' : 'fail' }, [
-      lead,
-      text,
-      action && h('p', { class: 'acts' }, [action]),
-    ]);
-  }
 
   const pager = createPager({
     load,
     onPage(items) {
       if (gone) return;
+      if (!loaded.length && items.length) onFirst?.(items);
       loaded.push(...items);
       view.add(items);
+      mark();
     },
     onState(state) {
       if (gone) return;
-      showTail(state);
-      // A short page, even an empty one, still has a cursor: keep going while the end is near.
-      if (state.status === 'idle') requestAnimationFrame(() => near() && pager.more());
+      tail.show(state);
     },
     resume: before?.resume,
   });
@@ -177,22 +147,15 @@ export function imageList({ load, empty, end, badLink, restored }) {
     // Drawn again from what came before, with nothing loaded: the pager goes on from its cursor.
     loaded.push(...before.items);
     view.add(loaded);
-    showTail(pager.state());
+    mark();
+    tail.show(pager.state());
   }
-
-  const near = () => tail.isConnected && tail.getBoundingClientRect().top < innerHeight + NEAR;
-
-  const watch = new IntersectionObserver(
-    (seen) => seen.some((entry) => entry.isIntersecting) && pager.more(),
-    { rootMargin: `0px 0px ${NEAR}px 0px` },
-  );
-  watch.observe(tail);
 
   /** Lets go of what the list holds outside its own nodes: call it when the list leaves the page. */
   function dispose() {
     gone = true;
     life.abort();
-    watch.disconnect();
+    tail.dispose();
     view.dispose();
   }
 

@@ -4,9 +4,13 @@ import { asApiError, setUnauthorizedHandler } from './api.js';
 import { must } from './dom.js';
 import { hush, markPlace, onSignOut, setLine, showDock } from './frame.js';
 import { accountPage } from './pages/account.js';
+import { collectionPage } from './pages/collection.js';
 import { coming } from './pages/coming.js';
 import { confirmEmailPage } from './pages/confirm-email.js';
+import { designerPage } from './pages/designer.js';
+import { designersPage } from './pages/designers.js';
 import { feedPage } from './pages/feed.js';
+import { imagePage } from './pages/image.js';
 import { notFound } from './pages/not-found.js';
 import { resetPasswordPage } from './pages/reset-password.js';
 import { setNotice, signInPage } from './pages/sign-in.js';
@@ -36,10 +40,13 @@ addRoute('/verify-email', verifyEmailPage, { open: true });
 addRoute('/reset-password', resetPasswordPage, { open: true });
 addRoute('/confirm-email', confirmEmailPage);
 addRoute('/', feedPage);
-addRoute('/designers', coming('Designers'));
+addRoute('/designers', designersPage);
+addRoute(/^\/designers\/(\d+)$/, designerPage);
+addRoute(/^\/collections\/(\d+)$/, collectionPage);
 addRoute('/likes', coming('Likes'));
 addRoute('/boards', coming('Boards'));
 addRoute('/account', accountPage);
+addRoute(/^\/images\/(\d+)$/, imagePage);
 
 /** The sign-in address that brings the User back to where they are. */
 function signInUrl() {
@@ -121,16 +128,16 @@ async function draw() {
   main.replaceChildren(page.node);
   document.title = `${page.title} · ${SITE}`;
   hush();
-  setLine(page.line ?? null);
   showDock(currentUser()?.display_name ?? null);
+  setLine(page.line ?? null);
   markPlace(url.pathname);
   pageShown();
   page.attached?.();
   scrollTo(0, restored?.y ?? 0);
-  if (moved && !(restored && page.restoreFocus?.()))
-    /** @type {HTMLElement} */ (page.node.querySelector('h1') ?? main).focus({
-      preventScroll: true,
-    });
+  if (moved && !(restored && page.restoreFocus?.())) {
+    const target = page.focus?.() ?? page.node.querySelector('h1') ?? main;
+    /** @type {HTMLElement} */ (target).focus({ preventScroll: true });
+  }
 }
 
 /** Draws the page for the address. Whatever goes wrong shows as the page's failure. */

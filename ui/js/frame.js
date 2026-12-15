@@ -58,6 +58,7 @@ export function hush() {
  */
 export function setLine(node) {
   line.replaceChildren(...(node ? [node] : []));
+  document.documentElement.style.setProperty('--dock-h', `${dock.offsetHeight}px`);
 }
 
 /** @param {() => void} run What Sign out does. */
