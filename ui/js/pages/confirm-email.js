@@ -44,7 +44,6 @@ export async function confirmEmailPage({ url }) {
         h('p', { class: 'lead' }, [
           `That address has an account of its own now, so yours can’t move to it. Your address stays ${currentUser()?.email ?? 'as it is'}.`,
         ]),
-        h('p', { class: 'links' }, [account, '.']),
       ]);
     }
     if (refusal.code !== 'invalid_token') throw refusal;

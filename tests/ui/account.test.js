@@ -159,6 +159,10 @@ test.describe('the account page', () => {
 
     await page.getByRole('link', { name: 'Your account' }).first().click();
     await expect(page.getByText(`Signed in as ${fresh.email}`)).toBeVisible();
+
+    // The link is spent: following it again says so.
+    await page.goto(link);
+    await expect(page.getByRole('heading', { name: 'Link not valid' })).toBeVisible();
   });
 
   test('an address that is not an address, or has an account, is refused beside the field', async ({
