@@ -463,6 +463,10 @@ main:has(~ #dock:not([hidden])) .door {
   .acts {
     margin-block-start: 8px;
   }
+  .btn {
+    padding: 4px 10px;
+    font-size: 13px;
+  }
 }
 
 /* The Like button of an Image is on yellow while it is Liked: only the User sees it. */
@@ -511,10 +515,6 @@ main:has(~ #dock:not([hidden])) .door {
     }
     .acts {
       margin-block-start: 4px;
-    }
-    .btn {
-      padding: 4px 10px;
-      font-size: 13px;
     }
   }
 }
