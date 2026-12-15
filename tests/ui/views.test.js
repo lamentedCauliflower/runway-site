@@ -13,7 +13,10 @@ import { newUser, signedIn } from './support.js';
 function onScreen(page) {
   return page.locator('.items > [data-id]').evaluateAll((nodes) =>
     nodes
-      .map((node) => ({ id: node.getAttribute('data-id') ?? '', ...node.getBoundingClientRect() }))
+      .map((node) => {
+        const { top, bottom } = node.getBoundingClientRect();
+        return { id: node.getAttribute('data-id') ?? '', top, bottom };
+      })
       .filter((box) => box.bottom > 80 && box.top < innerHeight)
       .sort((a, b) => a.top - b.top)
       .map((box) => box.id),
@@ -27,11 +30,18 @@ function onScreen(page) {
  * @param {number} n
  */
 async function bringToTop(page, n) {
-  await page
-    .locator('.items > [data-id]')
-    .nth(n)
-    .evaluate((node) => node.scrollIntoView({ block: 'start' }));
-  await page.waitForTimeout(200);
+  const image = page.locator('.items > [data-id]').nth(n);
+  await image.evaluate((node) => node.scrollIntoView({ block: 'start' }));
+  // Wait for the scroll to settle (a snap may still move it) with the Image on screen.
+  let last = Number.NaN;
+  await expect
+    .poll(async () => {
+      const top = await image.evaluate((node) => Math.round(node.getBoundingClientRect().top));
+      const settled = top === last && top > -600 && top < 600;
+      last = top;
+      return settled;
+    })
+    .toBe(true);
 }
 
 const grid = (/** @type {import('@playwright/test').Page} */ page) =>
