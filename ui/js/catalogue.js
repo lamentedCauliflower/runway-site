@@ -154,3 +154,30 @@ export function asImagesPage(data) {
     message: 'the site answered with something that is not a page of Images',
   });
 }
+
+/**
+ * Checks that what the API sent is one Image, so nothing else is drawn as one.
+ *
+ * @param {unknown} data
+ * @returns {ImageItem}
+ * @throws {ApiError} When it is not.
+ */
+export function asImage(data) {
+  if (isImage(data)) return data;
+  throw new ApiError({
+    status: 200,
+    code: 'internal',
+    message: 'the site answered with something that is not an Image',
+  });
+}
+
+/**
+ * What the Image Collection an Image is in is called in the heading above its
+ * list: a runway one is "the show", the others are named by their kind.
+ *
+ * @param {ImageItem} image
+ */
+export function showName(image) {
+  const { kind } = image.image_collection;
+  return kind === 'runway' ? 'show' : (KIND[kind] ?? 'show').toLowerCase();
+}

@@ -672,6 +672,39 @@ img.in {
   }
 }
 
+/* ---------- an Image's page ---------- */
+
+.page.image {
+  padding-block-end: calc(var(--dock-h) + 40px);
+}
+.frame.big {
+  padding-block-start: 5svh;
+
+  .pic {
+    inline-size: min(68vw, calc((100svh - var(--dock-h) - 5svh - 24px) * var(--r)));
+  }
+}
+.show-head {
+  margin: 0;
+  padding: 12svh var(--axis) 10px;
+  font-size: 20px;
+}
+/* The Image the page is about is outlined where its show lists it. */
+.shot.current {
+  z-index: 1;
+  outline: 4px solid var(--ink);
+  outline-offset: 3px;
+}
+.frame.current .pic {
+  outline: 4px solid var(--ink);
+  outline-offset: 4px;
+}
+@media (max-width: 760px) {
+  .frame.big .pic {
+    inline-size: 100%;
+  }
+}
+
 /* ---------- the account ---------- */
 
 h2 {
