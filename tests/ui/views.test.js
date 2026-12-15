@@ -328,7 +328,7 @@ test.describe('the Feed lets go of what it watches', () => {
     await expect(page.locator('.shot')).toHaveCount(10);
     expect(await live(page)).toBeGreaterThan(0);
 
-    await page.getByRole('link', { name: 'Likes' }).click();
+    await page.getByRole('link', { name: 'Boards' }).click();
     await expect(page.locator('#dock .views')).toHaveCount(0);
     expect(await live(page)).toBe(0);
 
@@ -343,7 +343,7 @@ test.describe('the Feed lets go of what it watches', () => {
     await expect(page.locator('.shot')).toHaveCount(10);
     const once = await live(page);
     for (let visit = 0; visit < 3; visit++) {
-      await page.getByRole('link', { name: 'Likes' }).click();
+      await page.getByRole('link', { name: 'Boards' }).click();
       await expect(page.locator('#dock .views')).toHaveCount(0);
       await page.getByRole('link', { name: 'Feed', exact: true }).click();
       await expect(page.locator('.shot')).toHaveCount(10);
