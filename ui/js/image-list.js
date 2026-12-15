@@ -17,6 +17,7 @@ import { currentView, onView, viewSwitch } from './views.js';
  * @property {{ title: string, text: string }} empty What an empty list says.
  * @property {string} end What the end of the list says.
  * @property {{ href: string, text: string }} badLink Where a wrong link goes instead.
+ * @property {number} [current] The id of the Image the page is about, which the list marks where it shows it.
  */
 
 /**
@@ -26,7 +27,15 @@ import { currentView, onView, viewSwitch } from './views.js';
  * @param {ListOptions} options
  * @returns {{ node: HTMLElement, line: HTMLElement, dispose: () => void }}
  */
-export function imageList({ load, empty, end, badLink }) {
+export function imageList({ load, empty, end, badLink, current }) {
+  /** Marks the current Image, once it is in the view. */
+  function mark() {
+    if (current === undefined) return;
+    const found = view.node.querySelector(`[data-id="${current}"]`);
+    found?.classList.add('current');
+    found?.setAttribute('aria-current', 'true');
+  }
+
   /** @param {import('./views.js').View} choice */
   const make = (choice) => (choice === 'one' ? createOneAtATime() : createGrid());
   let shown = currentView();
@@ -72,10 +81,12 @@ export function imageList({ load, empty, end, badLink }) {
     const place = anchor()?.getAttribute('data-id');
     shown = choice;
     const next = make(choice);
+    const previous = view;
     next.add(loaded);
-    view.node.replaceWith(next.node);
-    view.dispose();
     view = next;
+    mark();
+    previous.node.replaceWith(next.node);
+    previous.dispose();
     view.attached();
     if (place) view.node.querySelector(`[data-id="${place}"]`)?.scrollIntoView({ block: 'start' });
   }, life.signal);
@@ -86,6 +97,7 @@ export function imageList({ load, empty, end, badLink }) {
       if (gone) return;
       loaded.push(...items);
       view.add(items);
+      mark();
     },
     onState(state) {
       if (gone) return;

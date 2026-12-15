@@ -9,6 +9,7 @@ import { confirmEmailPage } from './pages/confirm-email.js';
 import { designerPage } from './pages/designer.js';
 import { designersPage } from './pages/designers.js';
 import { feedPage } from './pages/feed.js';
+import { imagePage } from './pages/image.js';
 import { notFound } from './pages/not-found.js';
 import { resetPasswordPage } from './pages/reset-password.js';
 import { setNotice, signInPage } from './pages/sign-in.js';
@@ -32,6 +33,7 @@ addRoute(/^\/designers\/(\d+)$/, designerPage);
 addRoute('/likes', coming('Likes'));
 addRoute('/boards', coming('Boards'));
 addRoute('/account', accountPage);
+addRoute(/^\/images\/(\d+)$/, imagePage);
 
 /** The sign-in address that brings the User back to where they are. */
 function signInUrl() {
