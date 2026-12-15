@@ -670,9 +670,6 @@ img.in {
   img.in {
     animation: none;
   }
-  .exposure .stack {
-    animation: none;
-  }
 }
 
 /* ---------- the account ---------- */
@@ -769,6 +766,10 @@ h2 {
     overflow: hidden;
     background: var(--unexposed);
     animation: expose 1.2s ease-out;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
   }
   img {
     position: absolute;

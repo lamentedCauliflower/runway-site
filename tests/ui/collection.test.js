@@ -59,7 +59,6 @@ test.describe('a Collection', () => {
   }) => {
     const { rich } = samples;
     await page.goto(`/collections/${rich.id}`);
-    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
     await expect(page.getByRole('heading', { level: 1 })).not.toBeEmpty();
     await expect(page.locator('.page.collection .sub.top a')).toHaveText(rich.designer.name);
     await expect(page.locator('.page.collection .sub.top a')).toHaveAttribute(
@@ -140,6 +139,7 @@ test.describe('a Collection', () => {
 
     await page.getByRole('link', { name: 'Details', exact: true }).click();
     await expect(page).toHaveURL(`/collections/${rich.id}?ic=${details.id}`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
     await expect(page.getByRole('link', { name: 'Details', exact: true })).toHaveAttribute(
       'aria-current',
       'page',
