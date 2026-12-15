@@ -115,12 +115,10 @@ test.describe('the Feed’s order and filters', () => {
     await panel(page, 'Season')
       .getByRole('button', { name: `${term} ${season.year}`, exact: true })
       .click();
-    const both = lastTo(seen, '/api/images');
     await expect(page).toHaveURL(new RegExp(`season_year=${season.year}`));
     await expect
       .poll(() => lastTo(seen, '/api/images')?.searchParams.get('season_term'))
       .toBe(season.term);
-    expect(both).toBeDefined();
 
     // Category and Gender.
     await line(page).getByRole('button', { name: 'Category' }).click();

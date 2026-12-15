@@ -85,13 +85,14 @@ function choices(entries, current, pick) {
  * Offers choices and answers with the one picked, or `undefined` when the
  * panel is closed without one.
  *
- * @param {string} label
- * @param {Entry[]} entries
- * @param {string} current The value that is pressed.
- * @param {HTMLElement | null} opener
+ * @param {object} panel
+ * @param {string} panel.label
+ * @param {Entry[]} panel.entries
+ * @param {string} panel.current The value that is pressed.
+ * @param {HTMLElement | null} panel.opener
  * @returns {Promise<string | undefined>}
  */
-export async function choose(label, entries, current, opener) {
+export async function choose({ label, entries, current, opener }) {
   /** @type {string | undefined} */
   let picked;
   /** @type {HTMLDialogElement | undefined} */

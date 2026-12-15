@@ -25,6 +25,7 @@ import { ApiError, isRecord } from './api.js';
  * @property {string | null} next_cursor `null` at the end of the list.
  */
 
+/** The Season terms the API names, each with the words the site uses. */
 export const TERM = /** @type {Record<string, string>} */ ({
   spring_summer: 'Spring / Summer',
   fall_winter: 'Fall / Winter',
@@ -167,6 +168,8 @@ function listOf(data, is, what) {
 }
 
 /**
+ * Checks that the API sent a Designer.
+ *
  * @param {unknown} data
  * @returns {Designer}
  * @throws {ApiError} When it is not a Designer.
@@ -177,6 +180,8 @@ export function asDesigner(data) {
 }
 
 /**
+ * Checks that the API sent a list of Designers.
+ *
  * @param {unknown} data
  * @returns {Designer[]}
  * @throws {ApiError} When it is not a list of Designers.
@@ -184,6 +189,8 @@ export function asDesigner(data) {
 export const asDesigners = (data) => listOf(data, isDesigner, 'a list of Designers');
 
 /**
+ * Checks that the API sent a list of Cities.
+ *
  * @param {unknown} data
  * @returns {City[]}
  * @throws {ApiError} When it is not a list of Cities.
@@ -191,6 +198,8 @@ export const asDesigners = (data) => listOf(data, isDesigner, 'a list of Designe
 export const asCities = (data) => listOf(data, isCity, 'a list of Cities');
 
 /**
+ * Checks that the API sent a list of Seasons.
+ *
  * @param {unknown} data
  * @returns {Season[]}
  * @throws {ApiError} When it is not a list of Seasons.

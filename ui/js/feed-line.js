@@ -93,13 +93,14 @@ function seasonWords({ season_year: year, season_term: term }) {
  */
 async function pick(which, filters, opener) {
   /**
-   * @param {string} label
-   * @param {import('./panel.js').Entry[]} entries
-   * @param {'kind' | 'order' | 'category' | 'gender' | 'city'} key
-   * @param {string} [fallback] What an unset filter is.
+   * @param {object} choice
+   * @param {string} choice.label
+   * @param {import('./panel.js').Entry[]} choice.entries
+   * @param {'kind' | 'order' | 'category' | 'gender' | 'city'} choice.key
+   * @param {string} [choice.fallback] What an unset filter is.
    */
-  const one = async (label, entries, key, fallback = '') => {
-    const value = await choose(label, entries, filters[key] ?? fallback, opener);
+  const one = async ({ label, entries, key, fallback = '' }) => {
+    const value = await choose({ label, entries, current: filters[key] ?? fallback, opener });
     if (value === undefined) return undefined;
     return { ...filters, [key]: value === fallback ? undefined : value };
   };
@@ -111,39 +112,43 @@ async function pick(which, filters, opener) {
 
   switch (which) {
     case 'kind':
-      return one(
-        'Kind of image',
-        [
+      return one({
+        label: 'Kind of image',
+        entries: [
           ...Object.entries(KIND).map(([value, text]) => ({ value, text })),
           { value: 'all', text: 'Every kind' },
         ],
-        'kind',
-        DEFAULT_KIND,
-      );
+        key: 'kind',
+        fallback: DEFAULT_KIND,
+      });
     case 'order':
-      return one(
-        'Order',
-        [
+      return one({
+        label: 'Order',
+        entries: [
           { value: DEFAULT_ORDER, text: 'Shuffled, from a fresh place each time' },
           { value: 'newest', text: 'Newest Season first' },
         ],
-        'order',
-        DEFAULT_ORDER,
-      );
+        key: 'order',
+        fallback: DEFAULT_ORDER,
+      });
     case 'category':
-      return one('Category', named(CATEGORY, 'Every Category'), 'category');
+      return one({
+        label: 'Category',
+        entries: named(CATEGORY, 'Every Category'),
+        key: 'category',
+      });
     case 'gender':
-      return one('Women or men', named(GENDER, 'Both'), 'gender');
+      return one({ label: 'Women or men', entries: named(GENDER, 'Both'), key: 'gender' });
     case 'city': {
       const cities = asCities(await api('GET', '/cities'));
-      return one(
-        'City',
-        [
+      return one({
+        label: 'City',
+        entries: [
           { value: '', text: 'Every City' },
           ...cities.map((c) => ({ value: String(c.id), text: `${c.name}, ${c.country}` })),
         ],
-        'city',
-      );
+        key: 'city',
+      });
     }
     case 'designer': {
       const value = await chooseDesigner(filters.designer, opener);
@@ -153,9 +158,9 @@ async function pick(which, filters, opener) {
       const seasons = asSeasons(await api('GET', '/seasons'));
       const years = [...new Set(seasons.map((s) => String(s.year)))];
       const terms = Object.keys(TERM_FILTER).filter((t) => seasons.some((s) => s.term === t));
-      const value = await choose(
-        'Season',
-        [
+      const value = await choose({
+        label: 'Season',
+        entries: [
           { value: '|', text: 'Every Season' },
           { head: 'One Season' },
           ...seasons.map((s) => ({
@@ -167,9 +172,9 @@ async function pick(which, filters, opener) {
           { head: 'One term, every year' },
           ...terms.map((t) => ({ value: `|${t}`, text: TERM_FILTER[t] })),
         ],
-        `${filters.season_year ?? ''}|${filters.season_term ?? ''}`,
+        current: `${filters.season_year ?? ''}|${filters.season_term ?? ''}`,
         opener,
-      );
+      });
       if (value === undefined) return undefined;
       const [year, term] = value.split('|');
       return { ...filters, season_year: year || undefined, season_term: term || undefined };
