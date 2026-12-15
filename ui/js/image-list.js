@@ -1,12 +1,15 @@
 // The list of Images every list of the site uses: it pages by `next_cursor`
 // as the User nears the end, and shows the loading, the end, the empty and the
-// failure states. The Images are kept by the pager and drawn by a view (the
-// Grid; One at a time comes later), so the two stay apart.
+// failure states. The Images are kept by the list and drawn by a view (the
+// Grid or One at a time), so the two stay apart: switching views draws the same
+// loaded Images again, at the place the User was at, and loads nothing.
 
-import { createGrid } from './grid.js';
 import { h } from './dom.js';
+import { createGrid } from './grid.js';
 import { listTail } from './list-tail.js';
+import { createOneAtATime } from './one-at-a-time.js';
 import { createPager } from './pager.js';
+import { currentView, onView, viewSwitch } from './views.js';
 
 /**
  * @typedef {object} ListOptions
@@ -17,13 +20,20 @@ import { createPager } from './pager.js';
  */
 
 /**
- * A list of Images, paged and drawn as a Grid.
+ * A list of Images, paged and drawn in the view the User chose: `node` goes on
+ * the page, and `line` (the switch between the views) in the dock.
  *
  * @param {ListOptions} options
- * @returns {HTMLElement}
+ * @returns {{ node: HTMLElement, line: HTMLElement, dispose: () => void }}
  */
 export function imageList({ load, empty, end, badLink }) {
-  const grid = createGrid();
+  /** @param {import('./views.js').View} choice */
+  const make = (choice) => (choice === 'one' ? createOneAtATime() : createGrid());
+  let shown = currentView();
+  let view = make(shown);
+  // Aborted by `dispose`: the list's listeners go with it, whatever view is in it.
+  const life = new AbortController();
+  let gone = false;
   // Every Image that came, in order: a view draws from this list, not from the Grid's DOM.
   /** @type {import('./catalogue.js').ImageItem[]} */
   const loaded = [];
@@ -34,21 +44,62 @@ export function imageList({ load, empty, end, badLink }) {
       badLink,
       startAgain() {
         loaded.length = 0;
-        grid.clear();
+        view.clear();
       },
     },
     () => pager,
   );
-  const root = h('section', { class: 'images' }, [grid.node, tail.node]);
+  const root = h('section', { class: 'images' }, [view.node, tail.node]);
+
+  /** The Image at the top of the screen (not the first in DOM order: the Grid's columns reorder), which a switch of views keeps there. */
+  function anchor() {
+    if (!root.isConnected) return undefined;
+    /** @type {Element | undefined} */
+    let found;
+    let least = Number.POSITIVE_INFINITY;
+    for (const child of view.node.children) {
+      const { top, bottom } = child.getBoundingClientRect();
+      if (bottom > 80 && top < innerHeight && top < least) {
+        found = child;
+        least = top;
+      }
+    }
+    return found;
+  }
+
+  onView((choice) => {
+    if (choice === shown) return;
+    const place = anchor()?.getAttribute('data-id');
+    shown = choice;
+    const next = make(choice);
+    next.add(loaded);
+    view.node.replaceWith(next.node);
+    view.dispose();
+    view = next;
+    view.attached();
+    if (place) view.node.querySelector(`[data-id="${place}"]`)?.scrollIntoView({ block: 'start' });
+  }, life.signal);
 
   const pager = createPager({
     load,
     onPage(items) {
+      if (gone) return;
       loaded.push(...items);
-      grid.add(items);
+      view.add(items);
     },
-    onState: tail.show,
+    onState(state) {
+      if (gone) return;
+      tail.show(state);
+    },
   });
 
-  return root;
+  /** Lets go of what the list holds outside its own nodes: call it when the list leaves the page. */
+  function dispose() {
+    gone = true;
+    life.abort();
+    tail.dispose();
+    view.dispose();
+  }
+
+  return { node: root, line: viewSwitch(life.signal), dispose };
 }

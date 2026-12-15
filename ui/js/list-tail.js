@@ -79,9 +79,14 @@ export function listTail({ empty, end, badLink, startAgain }, pager) {
 
   const near = () => node.isConnected && node.getBoundingClientRect().top < innerHeight + NEAR;
 
-  new IntersectionObserver((seen) => seen.some((entry) => entry.isIntersecting) && pager().more(), {
-    rootMargin: `0px 0px ${NEAR}px 0px`,
-  }).observe(node);
+  const watch = new IntersectionObserver(
+    (seen) => seen.some((entry) => entry.isIntersecting) && pager().more(),
+    { rootMargin: `0px 0px ${NEAR}px 0px` },
+  );
+  watch.observe(node);
 
-  return { node, show };
+  /** Stops watching for the end of the list: call it when the list leaves the page. */
+  const dispose = () => watch.disconnect();
+
+  return { node, show, dispose };
 }

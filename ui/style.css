@@ -180,6 +180,13 @@ input:not([type="checkbox"]) {
   border-radius: 0;
 }
 
+/* The words-for-a-screen-reader rule loses to the field's own width above. */
+input.sr {
+  inline-size: 1px;
+  padding: 0;
+  border: 0;
+}
+
 .row-in {
   display: flex;
   gap: 6px;
@@ -393,7 +400,7 @@ main:has(~ #dock:not([hidden])) .door {
   }
 }
 
-.page {
+.page.feed {
   padding-block-end: calc(var(--dock-h) + 40px);
 }
 
@@ -475,9 +482,111 @@ main:has(~ #dock:not([hidden])) .door {
   }
 }
 
+/* ---------- a list of Images: One at a time ---------- */
+
+.items.one {
+  display: flex;
+  flex-direction: column;
+  gap: 16svh;
+  padding-block-start: 5svh;
+}
+html:has(.items.one) {
+  scroll-snap-type: y proximity;
+}
+
+/* Each frame's space is the full Rendition's: --r is its width over its height,
+   and the photograph fits the screen above the dock. */
+.frame {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 32px;
+  padding-inline: calc(var(--axis) - 8px);
+  scroll-margin-block-start: 5svh;
+  scroll-snap-align: start;
+
+  .pic {
+    display: block;
+    flex: none;
+    inline-size: min(64vw, calc((100svh - var(--dock-h) - 5svh - 24px) * var(--r)));
+    aspect-ratio: var(--r);
+    background: var(--unexposed) center / cover no-repeat;
+
+    &:hover {
+      background-color: var(--unexposed);
+    }
+  }
+  img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .data {
+    flex: 1 1 16rem;
+    min-inline-size: 0;
+  }
+  .data > p + p {
+    margin-block-start: 6px;
+  }
+  .marker {
+    margin-block-end: 18px;
+    font-weight: 700;
+    font-stretch: 50%;
+    font-size: clamp(56px, 7.5vw, 120px);
+    line-height: 0.8;
+    text-transform: uppercase;
+    letter-spacing: -0.01em;
+  }
+  .who {
+    font-size: 24px;
+    font-weight: 800;
+    font-stretch: 125%;
+    line-height: 1.1;
+  }
+  .when {
+    font-size: 17px;
+    font-weight: 700;
+  }
+}
+@media (max-width: 760px) {
+  .frame {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding-inline: 0;
+
+    .pic {
+      inline-size: 100%;
+    }
+    .data {
+      padding-inline: 6px;
+    }
+  }
+}
+
+.views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+
+  .btn[aria-pressed="true"] {
+    color: var(--card);
+    background: var(--ink);
+  }
+}
+
 /* A photograph comes up out of the dark as it arrives. */
 img.in {
   animation: expose 0.6s ease-out;
+}
+/* A full photograph comes up over its own thumbnail instead, so it never goes dark. */
+.frame img.in {
+  animation-name: develop;
+}
+@keyframes develop {
+  from {
+    opacity: 0;
+  }
 }
 @keyframes expose {
   from {
@@ -517,6 +626,18 @@ img.in {
     font-variant-numeric: tabular-nums;
   }
 }
+/* One at a time: the count sits on the thumbnail's corner while the full Rendition comes. */
+.frame > .timer {
+  position: absolute;
+  inset: 0 auto auto calc(var(--axis) - 8px);
+  padding: 4px 10px;
+  background: var(--card);
+}
+@media (max-width: 760px) {
+  .frame > .timer {
+    inset-inline-start: 0;
+  }
+}
 .fail {
   > .err {
     display: inline-block;
@@ -547,8 +668,23 @@ img.in {
   }
 }
 
+/* ---------- the account ---------- */
+
+h2 {
+  margin: 0 0 10px;
+  font-size: 22px;
+  font-weight: 800;
+  font-stretch: 125%;
+  line-height: 1.1;
+}
+
+.page.account {
+  padding-block-end: calc(var(--dock-h) + 80px);
+}
+
 /* ---------- a page's head: a title large, with what hangs under it ---------- */
 
+/* A statement, set at the widest. */
 .huge {
   margin: 0;
   font-size: clamp(38px, 7.4vw, 124px);
@@ -562,6 +698,7 @@ img.in {
     outline: none;
   }
 }
+
 .sub {
   max-inline-size: 44rem;
   margin-block-start: 0.7em;
@@ -690,6 +827,59 @@ img.in {
   }
 }
 
+/* What only the User sees is on yellow. */
+.yours-type {
+  padding-inline: 0.06em;
+  background: var(--you);
+  box-decoration-break: clone;
+}
+
+.forms {
+  display: grid;
+  gap: 44px;
+  max-inline-size: calc(40rem + var(--axis));
+  padding-inline: var(--axis);
+
+  form {
+    padding-block-start: 16px;
+    border-block-start: var(--stroke);
+
+    > p:not(.msg, .acts) {
+      max-inline-size: 34rem;
+      font-weight: 600;
+    }
+  }
+}
+
+/* ---------- a panel, low and to the left like the dock ---------- */
+
+dialog.panel {
+  inset: auto auto 0 0;
+  max-inline-size: min(100vw, 34rem);
+  max-block-size: 82svh;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  color: var(--ink);
+  background: var(--card);
+  border: solid var(--ink);
+  border-width: 2px 2px 0 0;
+
+  &::backdrop {
+    background: rgb(8 21 19 / 0.32);
+  }
+  .inner {
+    padding: 20px 22px 22px var(--axis);
+
+    > * + * {
+      margin-block-start: 14px;
+    }
+  }
+  .acts {
+    margin-block-start: 18px;
+  }
+}
+
 @media (max-width: 700px) {
   .head {
     min-block-size: 24svh;
@@ -701,5 +891,18 @@ img.in {
     .cover {
       inline-size: min(70vw, 300px);
     }
+  }
+  dialog.panel {
+    inline-size: 100vw;
+    max-inline-size: 100vw;
+    border-width: 2px 0 0;
+  }
+}
+
+/* Nothing on these pages moves but the dialog's own appearing, which has no
+   animation; scrolling stays instant. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    scroll-behavior: auto;
   }
 }

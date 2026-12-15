@@ -2,7 +2,7 @@
 // way to see every one of its Images in the Feed.
 
 import { ApiError, get } from '../api.js';
-import { altText, asDesigner, placeLine, seasonName } from '../catalogue.js';
+import { altText, asDesigner, collectionLine, seasonName } from '../catalogue.js';
 import { h } from '../dom.js';
 import { thumb } from '../thumb.js';
 import { door } from '../words.js';
@@ -79,7 +79,7 @@ export async function designerPage({ match }) {
             thumb(collection.cover),
             h('span', {}, [
               h('span', { class: 'season' }, [seasonName(collection.season)]),
-              h('span', { class: 'small' }, [placeLine(collection)]),
+              h('span', { class: 'small' }, [collectionLine(collection)]),
             ]),
           ]),
         ]),

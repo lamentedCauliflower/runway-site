@@ -2,8 +2,10 @@
 
 import { asApiError, setUnauthorizedHandler } from './api.js';
 import { must } from './dom.js';
-import { hush, markPlace, onSignOut, showDock } from './frame.js';
+import { hush, markPlace, onSignOut, setLine, showDock } from './frame.js';
+import { accountPage } from './pages/account.js';
 import { coming } from './pages/coming.js';
+import { confirmEmailPage } from './pages/confirm-email.js';
 import { designerPage } from './pages/designer.js';
 import { designersPage } from './pages/designers.js';
 import { feedPage } from './pages/feed.js';
@@ -23,13 +25,13 @@ addRoute('/sign-in', signInPage, { open: true });
 addRoute('/sign-up', signUpPage, { open: true });
 addRoute('/verify-email', verifyEmailPage, { open: true });
 addRoute('/reset-password', resetPasswordPage, { open: true });
-addRoute('/confirm-email', coming('Confirm your address'));
+addRoute('/confirm-email', confirmEmailPage);
 addRoute('/', feedPage);
 addRoute('/designers', designersPage);
 addRoute(/^\/designers\/(\d+)$/, designerPage);
 addRoute('/likes', coming('Likes'));
 addRoute('/boards', coming('Boards'));
-addRoute('/account', coming('Your account'));
+addRoute('/account', accountPage);
 
 /** The sign-in address that brings the User back to where they are. */
 function signInUrl() {
@@ -56,12 +58,22 @@ onSignOut(() => {
     .then(() => navigate('/sign-in'))
     .catch((error) => {
       console.error(error);
-      main.replaceChildren(failure(asApiError(error), render).node);
+      showFailure(error);
     });
 });
 
 let latest = 0;
 let first = true;
+/** The page on screen, which lets go of its listeners and observers when another replaces it. @type {import("./router.js").Page | undefined} */
+let shown;
+
+/** Puts a failure on the page in place of whatever is there, which is let go of. @param {unknown} error */
+function showFailure(error) {
+  shown?.dispose?.();
+  shown = undefined;
+  setLine(null);
+  main.replaceChildren(failure(asApiError(error), render).node);
+}
 
 async function draw() {
   const mine = ++latest;
@@ -85,11 +97,14 @@ async function draw() {
     if (mine !== latest) return;
     page = failure(asApiError(error), render);
   }
-  if (mine !== latest) return;
+  if (mine !== latest) return page.dispose?.();
 
+  shown?.dispose?.();
+  shown = page;
   main.replaceChildren(page.node);
   document.title = `${page.title} · ${SITE}`;
   hush();
+  setLine(page.line ?? null);
   showDock(currentUser()?.display_name ?? null);
   markPlace(url.pathname);
   scrollTo(0, 0);
@@ -103,7 +118,7 @@ async function draw() {
 function render() {
   draw().catch((error) => {
     console.error(error);
-    main.replaceChildren(failure(asApiError(error), render).node);
+    showFailure(error);
   });
 }
 

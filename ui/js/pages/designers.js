@@ -24,7 +24,7 @@ const addressOf = (text) =>
  * The list of Designers for a search text, paged by `next_cursor`.
  *
  * @param {string} text Empty for the index, A to Z.
- * @returns {HTMLElement}
+ * @returns {{ node: HTMLElement, dispose: () => void }}
  */
 function designerList(text) {
   const rows = h('ol', { class: 'rows' });
@@ -69,7 +69,7 @@ function designerList(text) {
   });
 
   root.append(tail.node);
-  return root;
+  return { node: root, dispose: tail.dispose };
 }
 
 /**
@@ -93,7 +93,8 @@ export function designersPage({ url }) {
     h('label', { for: 'find-q' }, ['Find one by name; the closest comes first']),
     input,
   ]);
-  const slot = h('div', { class: 'slot' }, [designerList(shown)]);
+  let list = designerList(shown);
+  const slot = h('div', { class: 'slot' }, [list.node]);
   const node = h('div', { class: 'page designers' }, [
     h('header', { class: 'head' }, [
       h('h1', { class: 'huge', tabindex: '-1' }, ['Designers']),
@@ -118,7 +119,9 @@ export function designersPage({ url }) {
     shown = text;
     history.pushState(null, '', addressOf(text));
     address = location.pathname + location.search;
-    slot.replaceChildren(designerList(text));
+    list.dispose();
+    list = designerList(text);
+    slot.replaceChildren(list.node);
   }
 
   input.addEventListener('input', () => {
@@ -130,5 +133,5 @@ export function designersPage({ url }) {
     search();
   });
 
-  return { title: 'Designers', node };
+  return { title: 'Designers', node, dispose: () => list.dispose() };
 }
