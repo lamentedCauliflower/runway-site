@@ -6,6 +6,8 @@
  * @typedef {object} Page
  * @property {string} title
  * @property {HTMLElement} node
+ * @property {HTMLElement} [line] The page's own line in the dock.
+ * @property {() => HTMLElement | null | undefined} [focus] What takes the focus when the page opens, instead of its heading.
  */
 
 /**

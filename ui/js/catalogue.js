@@ -25,7 +25,7 @@ import { ApiError, isRecord } from './api.js';
  * @property {string | null} next_cursor `null` at the end of the list.
  */
 
-const TERM = /** @type {Record<string, string>} */ ({
+export const TERM = /** @type {Record<string, string>} */ ({
   spring_summer: 'Spring / Summer',
   fall_winter: 'Fall / Winter',
   prefall: 'Prefall',

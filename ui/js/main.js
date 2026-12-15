@@ -2,7 +2,7 @@
 
 import { asApiError, setUnauthorizedHandler } from './api.js';
 import { must } from './dom.js';
-import { hush, markPlace, onSignOut, showDock } from './frame.js';
+import { hush, markPlace, onSignOut, setLine, showDock } from './frame.js';
 import { coming } from './pages/coming.js';
 import { feedPage } from './pages/feed.js';
 import { notFound } from './pages/not-found.js';
@@ -88,12 +88,13 @@ async function draw() {
   document.title = `${page.title} · ${SITE}`;
   hush();
   showDock(currentUser()?.display_name ?? null);
+  setLine(page.line ?? null);
   markPlace(url.pathname);
   scrollTo(0, 0);
-  if (moved)
-    /** @type {HTMLElement} */ (page.node.querySelector('h1') ?? main).focus({
-      preventScroll: true,
-    });
+  if (moved) {
+    const target = page.focus?.() ?? page.node.querySelector('h1') ?? main;
+    /** @type {HTMLElement} */ (target).focus({ preventScroll: true });
+  }
 }
 
 /** Draws the page for the address. Whatever goes wrong shows as the page's failure. */
