@@ -180,8 +180,9 @@ export async function linkFromMail(request, email, path) {
  * Every page a signed-in User reaches, by address, with the address the dock
  * marks as the current place (if any). Makes a Board of their own with an Image
  * Saved to it, and Likes the Image, so every list has something in it.
- * `images` says whether the page shows Images with alt text of their own (a
- * Designer's rows and the Boards' covers are decorative).
+ * `images` says whether the page shows Images with alt text of their own (the
+ * Designers index's rows, a Designer's Collection rows and My Boards' covers
+ * are decorative).
  *
  * The addresses that differ only by their `#token` are never next to each
  * other, so a `goto` is always a new page.
@@ -207,7 +208,7 @@ export async function pagesOfTheSite(page) {
       name: 'a Designer',
       path: `/designers/${image.collection.designer.id}`,
       here: '/designers',
-      images: false,
+      images: true,
     },
     { name: 'a Collection', path: `/collections/${image.collection.id}`, here: null, images: true },
     { name: 'an Image', path: `/images/${image.id}`, here: null, images: true },
