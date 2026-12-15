@@ -8,11 +8,13 @@ import { timer } from './loading.js';
 import { bindLikes, likeButton } from './marks.js';
 
 /**
- * One Image, full size.
+ * One Image, full size. Alone, as on the Image's own page, it loads at once,
+ * counts while it does, and links to the full photograph, not to its page.
  *
  * @param {import('./catalogue.js').ImageItem} image
+ * @param {boolean} [alone]
  */
-function frame(image) {
+export function frame(image, alone = false) {
   const { thumbnail, full } = image.renditions;
   const { designer, season } = image.collection;
   const picture = h('img', {
@@ -20,10 +22,22 @@ function frame(image) {
     width: String(full.width),
     height: String(full.height),
     alt: altText(image),
-    loading: 'lazy',
+    loading: alone ? null : 'lazy',
     decoding: 'async',
   });
-  const pic = h('a', { class: 'pic', href: `/images/${image.id}` }, [picture]);
+  const pic = alone
+    ? h(
+        'a',
+        {
+          class: 'pic',
+          href: full.url,
+          target: '_blank',
+          rel: 'noopener',
+          title: 'Open the full photograph',
+        },
+        [picture],
+      )
+    : h('a', { class: 'pic', href: `/images/${image.id}` }, [picture]);
   // The thumbnail is the picture's ground until the full Rendition covers it.
   pic.style.setProperty('background-image', `url(${JSON.stringify(thumbnail.url)})`);
   picture.addEventListener('load', () => {
@@ -36,19 +50,24 @@ function frame(image) {
     pic.classList.add('broken');
   });
 
-  const article = h('article', { class: 'frame', 'data-id': String(image.id) }, [
-    pic,
-    h('div', { class: 'data' }, [
-      h('p', { class: 'marker' }, [lookName(image)]),
-      h('p', { class: 'who' }, [h('a', { href: `/designers/${designer.id}` }, [designer.name])]),
-      h('p', { class: 'when' }, [
-        h('a', { href: `/collections/${image.collection.id}` }, [seasonName(season)]),
+  const article = h(
+    'article',
+    { class: alone ? 'frame big' : 'frame', 'data-id': String(image.id) },
+    [
+      pic,
+      h('div', { class: 'data' }, [
+        h('p', { class: 'marker' }, [lookName(image)]),
+        h('p', { class: 'who' }, [h('a', { href: `/designers/${designer.id}` }, [designer.name])]),
+        h('p', { class: 'when' }, [
+          h('a', { href: `/collections/${image.collection.id}` }, [seasonName(season)]),
+        ]),
+        h('p', { class: 'small' }, [placeLine(image)]),
+        h('p', { class: 'acts' }, [likeButton(image)]),
       ]),
-      h('p', { class: 'small' }, [placeLine(image)]),
-      h('p', { class: 'acts' }, [likeButton(image)]),
-    ]),
-  ]);
+    ],
+  );
   article.style.setProperty('--r', String(full.width / full.height));
+  if (alone) article.append(timer());
   return article;
 }
 
@@ -79,7 +98,7 @@ export function createOneAtATime() {
     node,
     /** @param {import('./catalogue.js').ImageItem[]} images */
     add(images) {
-      const nodes = images.map(frame);
+      const nodes = images.map((image) => frame(image));
       node.append(...nodes);
       for (const frameNode of nodes) near.observe(frameNode);
     },

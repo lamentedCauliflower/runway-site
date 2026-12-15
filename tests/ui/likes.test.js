@@ -288,3 +288,71 @@ test.describe('My Likes', () => {
     }
   });
 });
+
+test.describe('Like on an Image’s page', () => {
+  test('Likes and un-Likes by pointer and by keyboard, and says why it fails', async ({
+    page,
+    request,
+  }) => {
+    await signedIn(page, await newUser(request));
+    const [image] = await feed(page);
+    await page.goto(`/images/${image.id}`);
+    const like = page.locator('.frame.big .like');
+    await expect(like).toHaveAttribute('aria-pressed', 'false');
+
+    await like.click();
+    await expect(like).toHaveAttribute('aria-pressed', 'true');
+    await expect(like).toHaveText('Liked');
+    await expect.poll(() => likedIds(page)).toEqual([image.id]);
+
+    await like.focus();
+    await page.keyboard.press('Enter');
+    await expect(like).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(() => likedIds(page)).toEqual([]);
+
+    await page.route(`**/api/images/${image.id}/like`, (route) => route.fulfill({ status: 500 }));
+    await like.click();
+    await expect(status(page)).toContainText('isn’t Liked');
+    await expect(like).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('agrees with the Feed and My Likes, and after Back', async ({ page, request }) => {
+    await signedIn(page, await newUser(request), '/?order=newest');
+    const [image] = await feed(page);
+    await page.goto(`/images/${image.id}`);
+    const like = page.locator('.frame.big .like');
+    await like.click();
+    await expect(like).toHaveAttribute('aria-pressed', 'true');
+
+    // Where the Image is in the rest of its show, it is Liked too.
+    await expect(page.locator(`.items [data-id="${image.id}"] .like`).first()).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    await page.goto('/likes');
+    const there = page.locator(`[data-id="${image.id}"] .like`);
+    await expect(there).toHaveAttribute('aria-pressed', 'true');
+    await there.click();
+    await expect(there).toHaveCount(0);
+
+    await page.goBack();
+    await expect(page).toHaveURL(`/images/${image.id}`);
+    await expect(page.locator('.frame.big .like')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('a Like in the show below shows on the big Image, and each click toggles once', async ({
+    page,
+    request,
+  }) => {
+    await signedIn(page, await newUser(request));
+    const [image] = await feed(page);
+    await page.goto(`/images/${image.id}`);
+    const big = page.locator('.frame.big .like');
+    const below = page.locator(`.images [data-id="${image.id}"] .like`).first();
+    await expect(below).toBeVisible();
+    await below.click();
+    await expect(big).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => likedIds(page)).toEqual([image.id]);
+  });
+});

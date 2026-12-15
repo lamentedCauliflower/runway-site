@@ -574,10 +574,6 @@ html:has(.items.one) {
     text-transform: uppercase;
     letter-spacing: -0.01em;
   }
-  .small {
-    font-size: 13px;
-    font-weight: 600;
-  }
   .who {
     font-size: 24px;
     font-weight: 800;
@@ -709,6 +705,39 @@ img.in {
   }
 }
 
+/* ---------- an Image's page ---------- */
+
+.page.image {
+  padding-block-end: calc(var(--dock-h) + 40px);
+}
+.frame.big {
+  padding-block-start: 5svh;
+
+  .pic {
+    inline-size: min(68vw, calc((100svh - var(--dock-h) - 5svh - 24px) * var(--r)));
+  }
+}
+.show-head {
+  margin: 0;
+  padding: 12svh var(--axis) 10px;
+  font-size: 20px;
+}
+/* The Image the page is about is outlined where its show lists it. */
+.shot.current {
+  z-index: 1;
+  outline: 4px solid var(--ink);
+  outline-offset: 3px;
+}
+.frame.current .pic {
+  outline: 4px solid var(--ink);
+  outline-offset: 4px;
+}
+@media (max-width: 760px) {
+  .frame.big .pic {
+    inline-size: 100%;
+  }
+}
+
 /* ---------- the account ---------- */
 
 h2 {
@@ -723,13 +752,7 @@ h2 {
   padding-block-end: calc(var(--dock-h) + 80px);
 }
 
-.head {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  min-block-size: 36svh;
-  padding: 32px var(--axis) 30px;
-}
+/* ---------- a page's head: a title large, with what hangs under it ---------- */
 
 /* A statement, set at the widest. */
 .huge {
@@ -751,6 +774,127 @@ h2 {
   margin-block-start: 0.7em;
   font-size: 17px;
   font-weight: 600;
+}
+.small {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-block-size: 36svh;
+  padding: 32px var(--axis) 30px;
+
+  &.split {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 32px;
+
+    .words {
+      flex: 1 1 auto;
+      min-inline-size: 0;
+    }
+  }
+  .cover {
+    flex: none;
+    inline-size: min(30vw, 340px);
+    background: var(--unexposed);
+
+    &:hover {
+      outline: 3px solid var(--ink);
+      background: var(--unexposed);
+    }
+    img {
+      display: block;
+      inline-size: 100%;
+      block-size: auto;
+    }
+  }
+}
+.find {
+  max-inline-size: 34rem;
+  margin-block-start: 22px;
+
+  label {
+    margin-block-start: 0;
+  }
+}
+
+/* ---------- rows: Designers and Collections ---------- */
+
+.rows,
+.collections {
+  margin: 0;
+  padding: 0 var(--axis);
+  list-style: none;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding-block: 10px;
+  text-decoration: none;
+  border-block-start: 2px solid var(--ink);
+
+  .name {
+    font-size: clamp(22px, 3vw, 40px);
+    font-weight: 800;
+    font-stretch: 125%;
+    line-height: 1;
+    overflow-wrap: anywhere;
+  }
+}
+.ranked li:first-child .name {
+  font-size: clamp(30px, 5vw, 76px);
+  font-stretch: 150%;
+}
+.letter {
+  padding-block-start: 34px;
+  font-size: clamp(72px, 11vw, 170px);
+  font-weight: 700;
+  font-stretch: 50%;
+  line-height: 0.78;
+}
+.collections {
+  .season {
+    display: block;
+    font-size: clamp(24px, 4.2vw, 60px);
+    font-weight: 800;
+    font-stretch: 150%;
+    line-height: 0.95;
+  }
+  .small {
+    display: block;
+    margin-block-start: 6px;
+  }
+}
+.thumb {
+  display: block;
+  position: relative;
+  flex: none;
+  inline-size: 72px;
+  aspect-ratio: 2 / 3;
+  background: var(--unexposed);
+
+  .fill {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+  &.none {
+    display: grid;
+    place-items: center;
+    padding: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.15;
+    text-align: center;
+  }
 }
 
 /* What only the User sees is on yellow. */
@@ -809,6 +953,14 @@ dialog.panel {
 @media (max-width: 700px) {
   .head {
     min-block-size: 24svh;
+
+    &.split {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+    .cover {
+      inline-size: min(70vw, 300px);
+    }
   }
   dialog.panel {
     inline-size: 100vw;

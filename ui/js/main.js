@@ -6,7 +6,10 @@ import { hush, markPlace, onSignOut, setLine, showDock } from './frame.js';
 import { accountPage } from './pages/account.js';
 import { coming } from './pages/coming.js';
 import { confirmEmailPage } from './pages/confirm-email.js';
+import { designerPage } from './pages/designer.js';
+import { designersPage } from './pages/designers.js';
 import { feedPage } from './pages/feed.js';
+import { imagePage } from './pages/image.js';
 import { likesPage } from './pages/likes.js';
 import { notFound } from './pages/not-found.js';
 import { resetPasswordPage } from './pages/reset-password.js';
@@ -26,10 +29,12 @@ addRoute('/verify-email', verifyEmailPage, { open: true });
 addRoute('/reset-password', resetPasswordPage, { open: true });
 addRoute('/confirm-email', confirmEmailPage);
 addRoute('/', feedPage);
-addRoute('/designers', coming('Designers'));
+addRoute('/designers', designersPage);
+addRoute(/^\/designers\/(\d+)$/, designerPage);
 addRoute('/likes', likesPage);
 addRoute('/boards', coming('Boards'));
 addRoute('/account', accountPage);
+addRoute(/^\/images\/(\d+)$/, imagePage);
 
 /** The sign-in address that brings the User back to where they are. */
 function signInUrl() {
