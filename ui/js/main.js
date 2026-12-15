@@ -3,8 +3,14 @@
 import { asApiError, setUnauthorizedHandler } from './api.js';
 import { must } from './dom.js';
 import { hush, markPlace, onSignOut, setLine, showDock } from './frame.js';
+import { accountPage } from './pages/account.js';
+import { collectionPage } from './pages/collection.js';
 import { coming } from './pages/coming.js';
+import { confirmEmailPage } from './pages/confirm-email.js';
+import { designerPage } from './pages/designer.js';
+import { designersPage } from './pages/designers.js';
 import { feedPage } from './pages/feed.js';
+import { imagePage } from './pages/image.js';
 import { notFound } from './pages/not-found.js';
 import { resetPasswordPage } from './pages/reset-password.js';
 import { setNotice, signInPage } from './pages/sign-in.js';
@@ -21,12 +27,15 @@ addRoute('/sign-in', signInPage, { open: true });
 addRoute('/sign-up', signUpPage, { open: true });
 addRoute('/verify-email', verifyEmailPage, { open: true });
 addRoute('/reset-password', resetPasswordPage, { open: true });
-addRoute('/confirm-email', coming('Confirm your address'));
+addRoute('/confirm-email', confirmEmailPage);
 addRoute('/', feedPage);
-addRoute('/designers', coming('Designers'));
+addRoute('/designers', designersPage);
+addRoute(/^\/designers\/(\d+)$/, designerPage);
+addRoute(/^\/collections\/(\d+)$/, collectionPage);
 addRoute('/likes', coming('Likes'));
 addRoute('/boards', coming('Boards'));
-addRoute('/account', coming('Your account'));
+addRoute('/account', accountPage);
+addRoute(/^\/images\/(\d+)$/, imagePage);
 
 /** The sign-in address that brings the User back to where they are. */
 function signInUrl() {
@@ -53,12 +62,22 @@ onSignOut(() => {
     .then(() => navigate('/sign-in'))
     .catch((error) => {
       console.error(error);
-      main.replaceChildren(failure(asApiError(error), render).node);
+      showFailure(error);
     });
 });
 
 let latest = 0;
 let first = true;
+/** The page on screen, which lets go of its listeners and observers when another replaces it. @type {import("./router.js").Page | undefined} */
+let shown;
+
+/** Puts a failure on the page in place of whatever is there, which is let go of. @param {unknown} error */
+function showFailure(error) {
+  shown?.dispose?.();
+  shown = undefined;
+  setLine(null);
+  main.replaceChildren(failure(asApiError(error), render).node);
+}
 
 async function draw() {
   const mine = ++latest;
@@ -82,8 +101,10 @@ async function draw() {
     if (mine !== latest) return;
     page = failure(asApiError(error), render);
   }
-  if (mine !== latest) return;
+  if (mine !== latest) return page.dispose?.();
 
+  shown?.dispose?.();
+  shown = page;
   main.replaceChildren(page.node);
   document.title = `${page.title} · ${SITE}`;
   hush();
@@ -101,7 +122,7 @@ async function draw() {
 function render() {
   draw().catch((error) => {
     console.error(error);
-    main.replaceChildren(failure(asApiError(error), render).node);
+    showFailure(error);
   });
 }
 

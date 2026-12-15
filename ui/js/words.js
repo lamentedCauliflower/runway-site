@@ -158,6 +158,7 @@ const FIELD = {
   invalid_email: 'That isn’t an email address the site can use.',
   invalid_display_name: 'A name is 1 to 50 characters.',
   invalid_token: 'This link doesn’t work: it’s unknown, used already, or too old.',
+  wrong_password: 'That password isn’t right.',
   email_taken: 'That address has an account of its own already.',
   password_too_short: 'That password is too short: it needs at least 15 characters.',
   password_too_long: 'That password is too long: 1024 characters at most.',

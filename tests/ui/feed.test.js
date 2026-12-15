@@ -248,6 +248,26 @@ test.describe('the Feed', () => {
     await expect(page.locator('.shot')).toHaveCount(0);
   });
 
+  for (const [field, value] of /** @type {const} */ ([
+    ['category', 7],
+    ['gender', ['women']],
+    ['city', 'Paris'],
+    ['city', { name: 3 }],
+  ])) {
+    test(`an answer whose Collection has a malformed ${field} (${JSON.stringify(value)}) is not drawn as a Feed`, async ({
+      page,
+    }) => {
+      await page.route(/\/api\/images(\?|$)/, async (route) => {
+        const body = await (await route.fetch()).json();
+        body.items[0].collection[field] = value;
+        return route.fulfill({ json: body });
+      });
+      await page.goto('/');
+      await expect(page.getByText('Something went wrong on the site.')).toBeVisible();
+      await expect(page.locator('.shot')).toHaveCount(0);
+    });
+  }
+
   test('a link the site cannot read says so and offers the Feed without it', async ({ page }) => {
     await page.goto('/?designer=not-a-number');
     await expect(page.getByText('This link is wrong')).toBeVisible();

@@ -48,13 +48,14 @@ export function feedPage({ url }) {
     title: 'Feed',
     node: h('div', { class: 'page feed' }, [
       h('h1', { class: 'sr', tabindex: '-1' }, ['The Feed']),
-      list,
+      list.node,
     ]),
-    line: line.node,
+    line: h('div', {}, [line.node, list.line]),
     focus: () => {
       const which = focusPhrase;
       focusPhrase = '';
       return which ? line.phrase(which) : null;
     },
+    dispose: list.dispose,
   };
 }
