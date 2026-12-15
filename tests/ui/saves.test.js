@@ -1,0 +1,314 @@
+// Save to Boards from every list of Images and the Image's page, through the
+// Save panel: several Boards in one go, removing from one, a new Board made
+// while Saving and a taken name refused, a failed Save rolled back, and the
+// panel by keyboard and at phone width.
+
+import { expect, test } from '@playwright/test';
+import { newUser, signedIn } from './support.js';
+
+/** @typedef {import('@playwright/test').Page} Page */
+
+/**
+ * The first Images the Feed gives, newest Season first.
+ *
+ * @param {Page} page
+ * @returns {Promise<{ id: number }[]>}
+ */
+async function feed(page) {
+  const response = await page.request.get('/api/images', { params: { order: 'newest' } });
+  return (await response.json()).items;
+}
+
+/**
+ * Makes Boards through the API, in order, and answers with their ids.
+ *
+ * @param {Page} page
+ * @param {string[]} names
+ * @returns {Promise<number[]>}
+ */
+async function makeBoards(page, names) {
+  /** @type {number[]} */
+  const ids = [];
+  for (const name of names) {
+    const response = await page.request.post('/api/boards', { data: { name } });
+    expect(response.status()).toBe(201);
+    ids.push((await response.json()).id);
+  }
+  return ids;
+}
+
+/**
+ * The Boards that hold an Image, as the API says.
+ *
+ * @param {Page} page
+ * @param {number} id
+ * @returns {Promise<number[]>}
+ */
+async function heldBy(page, id) {
+  const image = await (await page.request.get(`/api/images/${id}`)).json();
+  return [...image.board_ids].sort((a, b) => a - b);
+}
+
+/** The names of the User's Boards, as the API lists them. @param {Page} page */
+async function boardNames(page) {
+  const { items } = await (await page.request.get('/api/boards')).json();
+  return /** @type {{ name: string }[]} */ (items).map((board) => board.name);
+}
+
+/**
+ * Opens the Save panel from an item the way a pointer does: over the item first, which brings its words up.
+ *
+ * @param {import('@playwright/test').Locator} item
+ */
+async function pressSave(item) {
+  await item.hover();
+  await item.locator('.save').click();
+}
+
+const panel = (/** @type {Page} */ page) => page.getByRole('dialog', { name: 'Save to Boards' });
+const board = (/** @type {Page} */ page, /** @type {string} */ name) =>
+  panel(page).getByRole('button', { name, exact: true });
+const status = (/** @type {Page} */ page) => page.locator('#dock .status');
+
+test.describe('Save', () => {
+  test.beforeEach(async ({ page, request }) => {
+    await signedIn(page, await newUser(request), '/?order=newest');
+    await expect(page.locator('.shot').first()).toBeVisible();
+  });
+
+  test('to several Boards in one go, and the Saved mark shows at once', async ({ page }) => {
+    const [tailoring, knitwear, spare] = await makeBoards(page, ['Tailoring', 'Knitwear', 'Spare']);
+    const shot = page.locator('.shot').first();
+    const id = Number(await shot.getAttribute('data-id'));
+    await expect(shot.locator('.save')).toHaveText('Save');
+
+    await pressSave(shot);
+    await expect(panel(page)).toBeVisible();
+    await expect(panel(page).getByRole('heading')).toContainText('Save Look 1 by');
+    await expect(board(page, 'Tailoring')).toHaveAttribute('aria-pressed', 'false');
+
+    await board(page, 'Tailoring').click();
+    await board(page, 'Knitwear').click();
+    await expect(board(page, 'Tailoring')).toHaveAttribute('aria-pressed', 'true');
+    await expect(board(page, 'Knitwear')).toHaveAttribute('aria-pressed', 'true');
+    await expect(board(page, 'Spare')).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(() => heldBy(page, id)).toEqual([tailoring, knitwear].sort((a, b) => a - b));
+    expect(spare).toBeGreaterThan(0);
+
+    // The panel stays open for more; closing it shows the mark on the Image.
+    await expect(panel(page)).toBeVisible();
+    await panel(page).getByRole('button', { name: 'Done' }).click();
+    await expect(panel(page)).toHaveCount(0);
+    await expect(shot.locator('.save')).toHaveText('On 2 Boards');
+    await expect(shot.locator('.marks')).toHaveText('On 2 Boards');
+    await expect(shot.locator('.save')).toBeFocused();
+  });
+
+  test('removes the Image from one Board and keeps the other', async ({ page }) => {
+    const [tailoring, knitwear] = await makeBoards(page, ['Tailoring', 'Knitwear']);
+    const shot = page.locator('.shot').first();
+    const id = Number(await shot.getAttribute('data-id'));
+    for (const b of [tailoring, knitwear]) {
+      expect((await page.request.put(`/api/boards/${b}/saves/${id}`)).status()).toBe(204);
+    }
+    await page.reload();
+    await expect(page.locator('.shot').first()).toBeVisible();
+    await expect(shot.locator('.save')).toHaveText('On 2 Boards');
+    await pressSave(shot);
+    await expect(board(page, 'Tailoring')).toHaveAttribute('aria-pressed', 'true');
+    await expect(board(page, 'Knitwear')).toHaveAttribute('aria-pressed', 'true');
+
+    await board(page, 'Tailoring').click();
+    await expect(board(page, 'Tailoring')).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(() => heldBy(page, id)).toEqual([knitwear]);
+    await page.keyboard.press('Escape');
+    await expect(shot.locator('.save')).toHaveText('On 1 Board');
+  });
+
+  test('a new Board made while Saving holds the Image', async ({ page }) => {
+    await makeBoards(page, ['Tailoring']);
+    const shot = page.locator('.shot').first();
+    const id = Number(await shot.getAttribute('data-id'));
+    await pressSave(shot);
+    await expect(board(page, 'Tailoring')).toBeVisible();
+
+    await panel(page).getByLabel('A new Board').fill('  Evening  ');
+    await panel(page).getByRole('button', { name: 'Make it and Save' }).click();
+    await expect(board(page, 'Evening')).toHaveAttribute('aria-pressed', 'true');
+    await expect(board(page, 'Tailoring')).toHaveAttribute('aria-pressed', 'false');
+    await expect(panel(page).getByLabel('A new Board')).toHaveValue('');
+    expect(await boardNames(page)).toContain('Evening');
+    const boards = await (await page.request.get('/api/boards')).json();
+    const evening = boards.items.find((/** @type {{ name: string }} */ b) => b.name === 'Evening');
+    await expect.poll(() => heldBy(page, id)).toEqual([evening.id]);
+    await page.keyboard.press('Escape');
+    await expect(shot.locator('.save')).toHaveText('On 1 Board');
+  });
+
+  test('a user with no Boards is told so, and can still make one', async ({ page }) => {
+    const shot = page.locator('.shot').first();
+    await pressSave(shot);
+    await expect(panel(page)).toContainText('You have no Boards yet');
+    await panel(page).getByLabel('A new Board').fill('First');
+    await panel(page).getByLabel('A new Board').press('Enter');
+    await expect(board(page, 'First')).toHaveAttribute('aria-pressed', 'true');
+    await expect(panel(page)).not.toContainText('You have no Boards yet');
+  });
+
+  test('a name already used is refused at the field, and creates nothing', async ({ page }) => {
+    const [tailoring] = await makeBoards(page, ['Tailoring']);
+    const shot = page.locator('.shot').first();
+    const id = Number(await shot.getAttribute('data-id'));
+    await pressSave(shot);
+    const field = panel(page).getByLabel('A new Board');
+    await field.fill('Tailoring');
+    await panel(page).getByRole('button', { name: 'Make it and Save' }).click();
+
+    await expect(panel(page)).toContainText('You already have a Board with that name.');
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue('Tailoring');
+    expect(await boardNames(page)).toEqual(['Tailoring']);
+    expect(await heldBy(page, id)).toEqual([]);
+    expect(tailoring).toBeGreaterThan(0);
+
+    // Typing again takes the mark off the field.
+    await field.fill('Tailoring 2');
+    await expect(field).not.toHaveAttribute('aria-invalid');
+  });
+
+  test('a name of only spaces is refused at the field', async ({ page }) => {
+    const shot = page.locator('.shot').first();
+    await pressSave(shot);
+    await panel(page).getByLabel('A new Board').fill('   ');
+    await panel(page).getByRole('button', { name: 'Make it and Save' }).click();
+    await expect(panel(page)).toContainText('A Board’s name is 1 to 100 characters.');
+    expect(await boardNames(page)).toEqual([]);
+  });
+
+  test('a failed Save is rolled back, in the panel and the dock', async ({ page }) => {
+    await makeBoards(page, ['Tailoring']);
+    await page.route('**/api/boards/*/saves/*', (route) =>
+      route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'it broke' } } }),
+    );
+    const shot = page.locator('.shot').first();
+    const id = Number(await shot.getAttribute('data-id'));
+    await pressSave(shot);
+    await board(page, 'Tailoring').click();
+
+    await expect(panel(page).getByRole('alert')).toContainText('isn’t on Tailoring');
+    await expect(panel(page).getByRole('alert')).toContainText('Something went wrong on the site.');
+    await expect(status(page)).toContainText('isn’t on Tailoring');
+    await expect(board(page, 'Tailoring')).toHaveAttribute('aria-pressed', 'false');
+    expect(await heldBy(page, id)).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(shot.locator('.save')).toHaveText('Save');
+    await expect(shot.locator('.marks')).toBeHidden();
+  });
+
+  test('a failed removal puts the mark back', async ({ page }) => {
+    const [tailoring] = await makeBoards(page, ['Tailoring']);
+    const shot = page.locator('.shot').first();
+    const id = Number(await shot.getAttribute('data-id'));
+    expect((await page.request.put(`/api/boards/${tailoring}/saves/${id}`)).status()).toBe(204);
+    await page.reload();
+    await expect(shot.locator('.save')).toHaveText('On 1 Board');
+    await page.route('**/api/boards/*/saves/*', (route) => route.fulfill({ status: 502 }));
+    await pressSave(shot);
+    await board(page, 'Tailoring').click();
+    await expect(status(page)).toContainText('is still on Tailoring');
+    await expect(board(page, 'Tailoring')).toHaveAttribute('aria-pressed', 'true');
+    await expect(panel(page).getByRole('alert')).toContainText('The catalogue isn’t answering');
+  });
+
+  test('is usable by keyboard: focus stays inside while open and returns on close', async ({
+    page,
+  }) => {
+    await makeBoards(page, ['Tailoring', 'Knitwear']);
+    const shot = page.locator('.shot').first();
+    const id = Number(await shot.getAttribute('data-id'));
+    const save = shot.locator('.save');
+    await save.focus();
+    await page.keyboard.press('Enter');
+    await expect(panel(page)).toBeVisible();
+    // The focus goes to the first Board once the list is there.
+    await expect(board(page, 'Knitwear')).toBeFocused();
+
+    await page.keyboard.press('Space');
+    await expect(board(page, 'Knitwear')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Tab');
+    await expect(board(page, 'Tailoring')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(board(page, 'Tailoring')).toHaveAttribute('aria-pressed', 'true');
+
+    // Tab goes round the panel and never reaches the page behind.
+    for (let step = 0; step < 8; step++) {
+      await page.keyboard.press('Tab');
+      expect(await page.evaluate(() => !!document.activeElement?.closest('dialog.panel'))).toBe(
+        true,
+      );
+    }
+
+    await page.keyboard.press('Escape');
+    await expect(panel(page)).toHaveCount(0);
+    await expect(save).toBeFocused();
+    await expect(save).toHaveText('On 2 Boards');
+    expect((await heldBy(page, id)).length).toBe(2);
+  });
+
+  test('one at a time and the Image page Save too, and the mark agrees everywhere', async ({
+    page,
+  }) => {
+    const [tailoring] = await makeBoards(page, ['Tailoring']);
+    const [image] = await feed(page);
+    await page.getByRole('button', { name: 'One at a time' }).click();
+    const frame = page.locator(`.frame[data-id="${image.id}"]`);
+    await frame.hover();
+    await frame.locator('.save').click();
+    await board(page, 'Tailoring').click();
+    await expect(board(page, 'Tailoring')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
+    await expect(frame.locator('.save')).toHaveText('On 1 Board');
+    await expect(frame.locator('.on')).toHaveText('On Tailoring');
+
+    // The Image's page shows it on the big Image, and the show below.
+    await page.goto(`/images/${image.id}`);
+    const big = page.locator('.frame.big');
+    await expect(big.locator('.save')).toHaveText('On 1 Board');
+    await expect(big.locator('.on')).toHaveText('On Tailoring');
+    await big.locator('.save').click();
+    await expect(board(page, 'Tailoring')).toHaveAttribute('aria-pressed', 'true');
+    await board(page, 'Tailoring').click();
+    await expect(board(page, 'Tailoring')).toHaveAttribute('aria-pressed', 'false');
+    await page.keyboard.press('Escape');
+    await expect(big.locator('.save')).toHaveText('Save');
+    await expect(big.locator('.save')).toBeFocused();
+    // The same Image in the show below agrees.
+    await expect(page.locator(`.images [data-id="${image.id}"] .save`)).toHaveText('Save');
+    await expect.poll(() => heldBy(page, image.id)).toEqual([]);
+    expect(tailoring).toBeGreaterThan(0);
+  });
+
+  test('fits a phone, 360 px wide', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await makeBoards(page, ['Tailoring', 'Knitwear']);
+    await page.reload();
+    const shot = page.locator('.shot').first();
+    await expect(shot).toBeVisible();
+    await pressSave(shot);
+    await expect(board(page, 'Tailoring')).toBeVisible();
+    const box = await panel(page).boundingBox();
+    expect(box?.x).toBe(0);
+    expect(box?.width).toBeLessThanOrEqual(360);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      360,
+    );
+    await panel(page).getByLabel('A new Board').fill('Evening');
+    await panel(page).getByRole('button', { name: 'Make it and Save' }).click();
+    await expect(board(page, 'Evening')).toHaveAttribute('aria-pressed', 'true');
+    const inside = await panel(page)
+      .getByRole('button', { name: 'Done' })
+      .evaluate((done) => done.getBoundingClientRect().bottom <= innerHeight);
+    expect(inside).toBe(true);
+  });
+});

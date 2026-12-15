@@ -20,6 +20,7 @@ import { ApiError, isRecord } from './api.js';
  * @property {{ id: number, designer: { id: number, name: string }, season: Season, category?: string, gender?: string, city?: { name: string } | null }} collection
  * @property {{ thumbnail: Rendition, full: Rendition }} renditions
  * @property {boolean} liked Whether the signed-in User Likes it.
+ * @property {number[]} board_ids The ids of the User's Boards that hold it.
  *
  * @typedef {object} ImagesPage
  * @property {ImageItem[]} items
@@ -140,6 +141,8 @@ function isImage(value) {
   if (!isRecord(value) || typeof value.id !== 'number' || typeof value.position !== 'number')
     return false;
   if (typeof value.liked !== 'boolean') return false;
+  if (!Array.isArray(value.board_ids) || !value.board_ids.every((b) => typeof b === 'number'))
+    return false;
   const { image_collection: ic, collection, renditions } = value;
   if (!isRecord(ic) || typeof ic.id !== 'number' || typeof ic.kind !== 'string') return false;
   if (!isRecord(collection) || typeof collection.id !== 'number') return false;

@@ -26,13 +26,19 @@ const PAUSE_MS = 200;
  * @param {string} label
  * @param {Node[]} content What goes under the heading.
  * @param {HTMLElement | null} opener Gets the focus back.
+ * @param {{ heading?: string, closeLabel?: string, closeClass?: string }} [words] The heading, when it is not the label, and the close button's words and class.
  * @returns {{ dialog: HTMLDialogElement, closed: Promise<void> }}
  */
-function open(label, content, opener) {
-  const close = h('button', { type: 'button', class: 'quiet' }, ['Close']);
+export function open(
+  label,
+  content,
+  opener,
+  { heading = label, closeLabel = 'Close', closeClass = 'quiet' } = {},
+) {
+  const close = h('button', { type: 'button', class: closeClass }, [closeLabel]);
   const dialog = h('dialog', { class: 'panel', 'aria-label': label }, [
     h('div', { class: 'inner' }, [
-      h('h2', {}, [label]),
+      h('h2', {}, [heading]),
       ...content,
       h('p', { class: 'close' }, [close]),
     ]),

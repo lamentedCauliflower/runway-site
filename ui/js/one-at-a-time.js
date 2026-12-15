@@ -5,7 +5,8 @@
 import { altText, lookName, placeLine, seasonName } from './catalogue.js';
 import { h } from './dom.js';
 import { timer } from './loading.js';
-import { bindLikes, likeButton } from './marks.js';
+import { bindMarks, likeButton, onLine, saveButton } from './marks.js';
+import { openSave } from './save-panel.js';
 
 /**
  * One Image, full size. Alone, as on the Image's own page, it loads at once,
@@ -62,7 +63,8 @@ export function frame(image, alone = false) {
           h('a', { href: `/collections/${image.collection.id}` }, [seasonName(season)]),
         ]),
         h('p', { class: 'small' }, [placeLine(image)]),
-        h('p', { class: 'acts' }, [likeButton(image)]),
+        h('p', { class: 'acts' }, [likeButton(image), saveButton(image)]),
+        h('p', { class: 'on small' }, [onLine(image)]),
       ]),
     ],
   );
@@ -75,7 +77,7 @@ export function frame(image, alone = false) {
 export function createOneAtATime() {
   const node = h('div', { class: 'items one' });
   const life = new AbortController();
-  bindLikes(node, life.signal);
+  bindMarks(node, life.signal, openSave);
 
   // A frame counts its seconds once it is near enough for its full Rendition to
   // be on its way, not from the moment it was made.

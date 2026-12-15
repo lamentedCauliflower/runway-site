@@ -157,6 +157,8 @@ export const PASSWORD_ADVICE =
 const FIELD = {
   invalid_email: 'That isn’t an email address the site can use.',
   invalid_display_name: 'A name is 1 to 50 characters.',
+  invalid_name: 'A Board’s name is 1 to 100 characters.',
+  board_name_taken: 'You already have a Board with that name.',
   invalid_token: 'This link doesn’t work: it’s unknown, used already, or too old.',
   wrong_password: 'That password isn’t right.',
   email_taken: 'That address has an account of its own already.',
@@ -173,7 +175,7 @@ const FIELD = {
  * @param {import('./api.js').ApiError} error
  */
 export function refusalSays(error) {
-  if (error.status === 422 || error.status === 400) {
+  if (error.status === 422 || error.status === 400 || error.status === 409) {
     if (error.code === 'password_too_common' && /email/.test(error.message)) {
       return 'A password can’t be your email address, or the part before the @.';
     }
