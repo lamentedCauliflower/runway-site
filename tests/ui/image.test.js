@@ -176,7 +176,7 @@ test.describe('an Image’s page', () => {
     const other = show.find((item) => item.id !== image.id) ?? show[0];
     await page.goto(`/images/${image.id}`);
     await expect(page.locator('.items.grid .shot')).toHaveCount(show.length);
-    await page.locator(`.shot[data-id="${other.id}"] a.pic`).click();
+    await page.locator(`.shot[data-id="${other.id}"] a.pic`).click({ position: { x: 20, y: 20 } });
 
     await expect(page).toHaveURL(`/images/${other.id}`);
     await expect(page.locator('.frame.big')).toHaveAttribute('data-id', String(other.id));

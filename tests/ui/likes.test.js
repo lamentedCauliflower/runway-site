@@ -258,6 +258,28 @@ test.describe('My Likes', () => {
     expect(await listed(page)).toEqual([b, a].map(String));
   });
 
+  test('Back to My Likes draws the list again without an Image un-Liked since', async ({
+    page,
+    request,
+  }) => {
+    await signedIn(page, await newUser(request), '/?order=newest');
+    const [a, b] = (await feed(page)).slice(0, 2).map((image) => image.id);
+    await likeThrough(page, [a, b]);
+    await page.goto('/likes');
+    await expect(page.locator('.shot')).toHaveCount(2);
+
+    await page.locator(`.shot[data-id="${b}"] a.pic`).click({ position: { x: 20, y: 20 } });
+    await expect(page).toHaveURL(`/images/${b}`);
+    await page.locator('.frame.big .like').click();
+    await expect(page.locator('.frame.big .like')).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(() => likedIds(page)).toEqual([a]);
+
+    await page.goBack();
+    await expect(page).toHaveURL('/likes');
+    await expect(page.locator('.shot')).toHaveCount(1);
+    expect(await listed(page)).toEqual([String(a)]);
+  });
+
   test('the list is empty again once the last Like leaves', async ({ page, request }) => {
     await signedIn(page, await newUser(request), '/?order=newest');
     const [a] = (await feed(page)).map((image) => image.id);
