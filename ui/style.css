@@ -400,7 +400,8 @@ main:has(~ #dock:not([hidden])) .door {
   }
 }
 
-.page.feed {
+.page.feed,
+.page.likes {
   padding-block-end: calc(var(--dock-h) + 40px);
 }
 
@@ -459,6 +460,35 @@ main:has(~ #dock:not([hidden])) .door {
     font-size: 14px;
     font-weight: 800;
   }
+  .acts {
+    margin-block-start: 8px;
+  }
+}
+
+/* The Like button of an Image is on yellow while it is Liked: only the User sees it. */
+.like[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--you);
+
+  &:hover {
+    color: var(--you);
+    background: var(--ink);
+  }
+}
+
+/* The Grid marks a Liked Image on its corner, as the hover words are not always there. */
+.shot .marks {
+  position: absolute;
+  inset: 0 auto auto 0;
+  padding: 2px 7px;
+  font-size: 12px;
+  font-weight: 800;
+  background: var(--you);
+  pointer-events: none;
+
+  &:empty {
+    display: none;
+  }
 }
 
 /* A phone has no hover: the words sit under each photograph. */
@@ -478,6 +508,13 @@ main:has(~ #dock:not([hidden])) .door {
     }
     .when {
       display: none;
+    }
+    .acts {
+      margin-block-start: 4px;
+    }
+    .btn {
+      padding: 4px 10px;
+      font-size: 13px;
     }
   }
 }

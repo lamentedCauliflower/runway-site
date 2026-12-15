@@ -1,0 +1,149 @@
+// The marks store: whether each Image is Liked, as the User last set it. It
+// shows a change at once, sends the call behind it, and rolls the mark back
+// when the call fails. Every view and page reads it, so a mark changed in one
+// place is the same everywhere after.
+
+import { api, asApiError } from './api.js';
+import { lookName } from './catalogue.js';
+import { h } from './dom.js';
+import { say } from './frame.js';
+import { saysOf } from './words.js';
+
+const EVENT = 'runway:mark';
+
+/** How the User last set each Image. @type {Map<number, { liked: boolean, calls: number }>} */
+const marks = new Map();
+/** The Images the site has shown, which the failure message names. @type {Map<number, import('./catalogue.js').ImageItem>} */
+const known = new Map();
+/** The call each Image is waiting on, so its calls go in the order the User made them. @type {Map<number, Promise<void>>} */
+const queue = new Map();
+
+/**
+ * @typedef {object} Mark
+ * @property {number} id
+ * @property {boolean} liked
+ */
+
+/** @param {number} id @param {boolean} liked */
+function announce(id, liked) {
+  dispatchEvent(new CustomEvent(EVENT, { detail: /** @type {Mark} */ ({ id, liked }) }));
+}
+
+/**
+ * Takes in Images as the API sent them. What the API says is true again, so it
+ * replaces what was remembered, except for an Image whose call is on its way:
+ * the User's own change stands until that call is answered.
+ *
+ * @param {import('./catalogue.js').ImageItem[]} images
+ */
+export function seen(images) {
+  for (const image of images) {
+    known.set(image.id, image);
+    const mark = marks.get(image.id);
+    if (!mark || mark.calls === 0) marks.set(image.id, { liked: image.liked, calls: 0 });
+  }
+}
+
+/**
+ * Whether the User Likes an Image, as the User last set it.
+ *
+ * @param {import('./catalogue.js').ImageItem} image
+ */
+export function isLiked(image) {
+  return marks.get(image.id)?.liked ?? image.liked;
+}
+
+/** @param {number} id @param {boolean} liked */
+function set(id, liked) {
+  const mark = marks.get(id);
+  marks.set(id, { liked, calls: mark?.calls ?? 0 });
+  announce(id, liked);
+}
+
+/**
+ * Likes an Image that is not Liked, or un-Likes one that is, at once. The call
+ * goes behind it; when it fails the mark goes back and the dock says so.
+ *
+ * @param {number} id
+ * @returns {Promise<void>} Settled once the call is answered; it never rejects.
+ */
+export function toggleLike(id) {
+  const image = known.get(id);
+  if (!image) return Promise.resolve();
+  const was = isLiked(image);
+  const now = !was;
+  const mark = marks.get(id) ?? { liked: was, calls: 0 };
+  marks.set(id, { liked: now, calls: mark.calls + 1 });
+  announce(id, now);
+
+  const send = async () => {
+    try {
+      await api(now ? 'PUT' : 'DELETE', `/images/${id}/like`);
+    } catch (error) {
+      // Roll back only what this call changed: a later change of the User's stands.
+      const last = marks.get(id);
+      if (last && last.calls === 1 && last.liked === now) set(id, was);
+      say(`${lookName(image)} isn’t ${now ? 'Liked' : 'un-Liked'}. ${saysOf(asApiError(error))}`);
+    } finally {
+      const current = marks.get(id);
+      if (current) current.calls -= 1;
+    }
+  };
+  const done = (queue.get(id) ?? Promise.resolve()).then(send);
+  queue.set(id, done);
+  return done;
+}
+
+/**
+ * Runs `run` whenever an Image is Liked or un-Liked, until `signal` aborts.
+ *
+ * @param {(mark: Mark) => void} run
+ * @param {AbortSignal} signal
+ */
+export function onMark(run, signal) {
+  addEventListener(EVENT, (event) => run(/** @type {CustomEvent<Mark>} */ (event).detail), {
+    signal,
+  });
+}
+
+/**
+ * The Like button of an Image: pressed when it is Liked.
+ *
+ * @param {import('./catalogue.js').ImageItem} image
+ */
+export function likeButton(image) {
+  const button = h('button', { type: 'button', class: 'btn like', 'data-like': true });
+  paintButton(button, isLiked(image));
+  return button;
+}
+
+/** @param {Element} button @param {boolean} liked */
+function paintButton(button, liked) {
+  button.setAttribute('aria-pressed', String(liked));
+  button.textContent = liked ? 'Liked' : 'Like';
+}
+
+/**
+ * Makes the Like buttons under `root` work, and keeps them and the Liked
+ * marks as the store says, until `signal` aborts.
+ *
+ * @param {HTMLElement} root An element whose children carry `data-id`.
+ * @param {AbortSignal} signal
+ */
+export function bindLikes(root, signal) {
+  root.addEventListener(
+    'click',
+    (event) => {
+      const button = event.target instanceof Element ? event.target.closest('[data-like]') : null;
+      const id = Number(button?.closest('[data-id]')?.getAttribute('data-id'));
+      if (button && root.contains(button) && id) toggleLike(id);
+    },
+    { signal },
+  );
+  onMark(({ id, liked }) => {
+    for (const item of root.querySelectorAll(`[data-id="${id}"]`)) {
+      for (const button of item.querySelectorAll('[data-like]')) paintButton(button, liked);
+      for (const mark of item.querySelectorAll('.marks')) mark.textContent = liked ? 'Liked' : '';
+    }
+  }, signal);
+}

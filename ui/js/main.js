@@ -7,6 +7,7 @@ import { accountPage } from './pages/account.js';
 import { coming } from './pages/coming.js';
 import { confirmEmailPage } from './pages/confirm-email.js';
 import { feedPage } from './pages/feed.js';
+import { likesPage } from './pages/likes.js';
 import { notFound } from './pages/not-found.js';
 import { resetPasswordPage } from './pages/reset-password.js';
 import { setNotice, signInPage } from './pages/sign-in.js';
@@ -26,7 +27,7 @@ addRoute('/reset-password', resetPasswordPage, { open: true });
 addRoute('/confirm-email', confirmEmailPage);
 addRoute('/', feedPage);
 addRoute('/designers', coming('Designers'));
-addRoute('/likes', coming('Likes'));
+addRoute('/likes', likesPage);
 addRoute('/boards', coming('Boards'));
 addRoute('/account', accountPage);
 

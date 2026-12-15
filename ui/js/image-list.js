@@ -6,10 +6,13 @@
 
 import { h } from './dom.js';
 import { createGrid } from './grid.js';
+import { say } from './frame.js';
 import { timer } from './loading.js';
+import { isLiked, onMark, seen, toggleLike } from './marks.js';
 import { createOneAtATime } from './one-at-a-time.js';
 import { createPager } from './pager.js';
 import { currentView, onView, viewSwitch } from './views.js';
+import { lookName } from './catalogue.js';
 import { curve, failTitle, saysOf } from './words.js';
 
 /** How far below the screen the end of the list may be before the next page loads, in pixels. */
@@ -21,6 +24,7 @@ const NEAR = 1600;
  * @property {{ title: string, text: string }} empty What an empty list says.
  * @property {string} end What the end of the list says.
  * @property {{ href: string, text: string }} badLink Where a wrong link goes instead.
+ * @property {boolean} [onlyLiked] Whether an Image that is un-Liked leaves the list, with an undo in the dock.
  */
 
 /**
@@ -38,7 +42,7 @@ function bigWords(title, text) {
  * @param {ListOptions} options
  * @returns {{ node: HTMLElement, line: HTMLElement, dispose: () => void }}
  */
-export function imageList({ load, empty, end, badLink }) {
+export function imageList({ load, empty, end, badLink, onlyLiked = false }) {
   /** @param {import('./views.js').View} choice */
   const make = (choice) => (choice === 'one' ? createOneAtATime() : createGrid());
   let shown = currentView();
@@ -49,6 +53,10 @@ export function imageList({ load, empty, end, badLink }) {
   // Every Image that came, in order: a view draws from this list, not from the Grid's DOM.
   /** @type {import('./catalogue.js').ImageItem[]} */
   const loaded = [];
+  /** Images that left the list because they were un-Liked, by id, with the place each had. @type {Map<number, { image: import('./catalogue.js').ImageItem, index: number }>} */
+  const left = new Map();
+  /** @type {import('./pager.js').PagerState | undefined} */
+  let lastState;
   const tail = h('div', { class: 'tail', 'aria-live': 'polite' });
   const root = h('section', { class: 'images' }, [view.node, tail]);
 
@@ -81,12 +89,37 @@ export function imageList({ load, empty, end, badLink }) {
     if (place) view.node.querySelector(`[data-id="${place}"]`)?.scrollIntoView({ block: 'start' });
   }, life.signal);
 
+  if (onlyLiked) {
+    onMark(({ id, liked }) => {
+      if (gone) return;
+      const at = loaded.findIndex((image) => image.id === id);
+      if (!liked && at >= 0) {
+        const [image] = loaded.splice(at, 1);
+        left.set(id, { image, index: at });
+        view.remove(id);
+        say(`${lookName(image)} by ${image.collection.designer.name} left your Likes.`, {
+          label: 'Like it again',
+          run: () => void toggleLike(id),
+        });
+      } else if (liked && left.has(id)) {
+        const back = left.get(id);
+        left.delete(id);
+        if (!back) return;
+        const index = Math.min(back.index, loaded.length);
+        loaded.splice(index, 0, back.image);
+        view.put(back.image, index);
+      } else return;
+      if (lastState) showTail(lastState);
+    }, life.signal);
+  }
+
   /** @param {import('./pager.js').PagerState} state */
   function showTail(state) {
+    lastState = state;
     if (state.status === 'loading') return tail.replaceChildren(timer());
     if (state.status === 'ended') {
       return tail.replaceChildren(
-        state.count ? h('p', { class: 'end' }, [end]) : bigWords(empty.title, empty.text),
+        loaded.length ? h('p', { class: 'end' }, [end]) : bigWords(empty.title, empty.text),
       );
     }
     if (state.status === 'failed' && state.error) return tail.replaceChildren(failed(state));
@@ -126,8 +159,11 @@ export function imageList({ load, empty, end, badLink }) {
     load,
     onPage(items) {
       if (gone) return;
-      loaded.push(...items);
-      view.add(items);
+      seen(items);
+      // An Image that is un-Liked while its page was on the way never comes in.
+      const shown = onlyLiked ? items.filter(isLiked) : items;
+      loaded.push(...shown);
+      view.add(shown);
     },
     onState(state) {
       if (gone) return;

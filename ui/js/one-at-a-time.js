@@ -5,6 +5,7 @@
 import { altText, lookName, placeLine, seasonName } from './catalogue.js';
 import { h } from './dom.js';
 import { timer } from './loading.js';
+import { bindLikes, likeButton } from './marks.js';
 
 /**
  * One Image, full size.
@@ -44,6 +45,7 @@ function frame(image) {
         h('a', { href: `/collections/${image.collection.id}` }, [seasonName(season)]),
       ]),
       h('p', { class: 'small' }, [placeLine(image)]),
+      h('p', { class: 'acts' }, [likeButton(image)]),
     ]),
   ]);
   article.style.setProperty('--r', String(full.width / full.height));
@@ -53,6 +55,8 @@ function frame(image) {
 /** A list of Images one at a time that is not yet in the page: add Images to it, and put `node` on the page. */
 export function createOneAtATime() {
   const node = h('div', { class: 'items one' });
+  const life = new AbortController();
+  bindLikes(node, life.signal);
 
   // A frame counts its seconds once it is near enough for its full Rendition to
   // be on its way, not from the moment it was made.
@@ -79,10 +83,30 @@ export function createOneAtATime() {
       node.append(...nodes);
       for (const frameNode of nodes) near.observe(frameNode);
     },
+    /**
+     * Takes an Image out.
+     *
+     * @param {number} id
+     */
+    remove(id) {
+      node.querySelector(`[data-id="${id}"]`)?.remove();
+    },
+    /**
+     * Puts an Image back at a place in the list.
+     *
+     * @param {import('./catalogue.js').ImageItem} image
+     * @param {number} index
+     */
+    put(image, index) {
+      const made = frame(image);
+      node.insertBefore(made, node.children[index] ?? null);
+      near.observe(made);
+    },
     /** Frames are sized by CSS, so there is nothing to lay out. */
     attached() {},
     /** Stops watching the page and lets go of the Images: the view is not used again. */
     dispose() {
+      life.abort();
       near.disconnect();
       node.replaceChildren();
     },
