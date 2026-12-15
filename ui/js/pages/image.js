@@ -5,7 +5,8 @@ import { api, asApiError } from '../api.js';
 import { altText, asImage, asImagesPage, seasonName, showName } from '../catalogue.js';
 import { h } from '../dom.js';
 import { imageList } from '../image-list.js';
-import { bindLikes, seen } from '../marks.js';
+import { bindMarks, seen } from '../marks.js';
+import { openSave } from '../save-panel.js';
 import { frame } from '../one-at-a-time.js';
 import { door } from '../words.js';
 
@@ -28,6 +29,7 @@ function noSuchImage() {
 export async function imagePage({ match }) {
   const id = match[1];
   let image;
+  const sent = performance.now();
   try {
     image = asImage(await api('GET', `/images/${id}`));
   } catch (error) {
@@ -35,7 +37,7 @@ export async function imagePage({ match }) {
     throw error;
   }
 
-  seen([image]);
+  seen([image], sent);
   const { collection, image_collection: show } = image;
   const kind = showName(image);
   const list = imageList({
@@ -49,7 +51,7 @@ export async function imagePage({ match }) {
 
   const life = new AbortController();
   const big = frame(image, true);
-  bindLikes(big, life.signal);
+  bindMarks(big, life.signal, openSave);
 
   return {
     title: altText(image),

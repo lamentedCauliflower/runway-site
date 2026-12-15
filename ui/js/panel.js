@@ -23,16 +23,27 @@ const PAUSE_MS = 200;
 /**
  * Opens a panel and waits for it to close.
  *
- * @param {string} label
- * @param {Node[]} content What goes under the heading.
- * @param {HTMLElement | null} opener Gets the focus back.
+ * @param {object} options
+ * @param {string} options.label
+ * @param {Node[]} options.content What goes under the heading.
+ * @param {HTMLElement | null} options.opener Gets the focus back.
+ * @param {string} [options.heading] The heading, when it is not the label.
+ * @param {string} [options.closeLabel] The close button's words.
+ * @param {string} [options.closeClass] The close button's class.
  * @returns {{ dialog: HTMLDialogElement, closed: Promise<void> }}
  */
-function open(label, content, opener) {
-  const close = h('button', { type: 'button', class: 'quiet' }, ['Close']);
+export function open({
+  label,
+  content,
+  opener,
+  heading = label,
+  closeLabel = 'Close',
+  closeClass = 'quiet',
+}) {
+  const close = h('button', { type: 'button', class: closeClass }, [closeLabel]);
   const dialog = h('dialog', { class: 'panel', 'aria-label': label }, [
     h('div', { class: 'inner' }, [
-      h('h2', {}, [label]),
+      h('h2', {}, [heading]),
       ...content,
       h('p', { class: 'close' }, [close]),
     ]),
@@ -101,7 +112,7 @@ export async function choose({ label, entries, current, opener }) {
     picked = value;
     dialog?.close();
   });
-  const panel = open(label, [list], opener);
+  const panel = open({ label, content: [list], opener });
   dialog = panel.dialog;
   await panel.closed;
   return picked;
@@ -174,7 +185,7 @@ export async function chooseDesigner(current, opener) {
     /** @type {HTMLElement | null} */ (list.querySelector('li:nth-child(2) .choice'))?.click();
   });
 
-  const panel = open('Designer', [form, list], opener);
+  const panel = open({ label: 'Designer', content: [form, list], opener });
   dialog = panel.dialog;
   search();
   await panel.closed;

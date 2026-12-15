@@ -470,7 +470,8 @@ main:has(~ #dock:not([hidden])) .door {
 }
 
 /* The Like button of an Image is on yellow while it is Liked: only the User sees it. */
-.like[aria-pressed="true"] {
+.like[aria-pressed="true"],
+.save.yours {
   color: var(--ink);
   background: var(--you);
 
@@ -775,6 +776,21 @@ h2 {
   font-size: 17px;
   font-weight: 600;
 }
+
+/* The Boards that hold an Image, named under its details, on yellow. */
+.frame .data > .on {
+  display: inline-block;
+  padding: 2px 7px;
+  font-size: 13px;
+  font-weight: 600;
+  margin-block-start: 12px;
+  background: var(--you);
+
+  &:empty {
+    display: none;
+  }
+}
+
 .small {
   font-size: 13px;
   font-weight: 600;
@@ -1129,5 +1145,33 @@ dialog.panel {
 @media (prefers-reduced-motion: reduce) {
   :root {
     scroll-behavior: auto;
+  }
+}
+
+/* ---------- the Save panel ---------- */
+
+/* A Board that holds the Image is on yellow, as the Saved mark is. */
+.choice.pick[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--you);
+
+  &:hover {
+    color: var(--you);
+    background: var(--ink);
+  }
+}
+dialog.panel {
+  .note {
+    font-weight: 600;
+  }
+  .new-board {
+    margin-block-start: 24px;
+
+    label {
+      margin-block-start: 0;
+    }
+    .row-in {
+      max-inline-size: 34rem;
+    }
   }
 }

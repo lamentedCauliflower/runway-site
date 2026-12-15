@@ -4,7 +4,8 @@
 
 import { altText, lookName, seasonName } from './catalogue.js';
 import { h } from './dom.js';
-import { bindLikes, isLiked, likeButton } from './marks.js';
+import { bindMarks, likeButton, marksText, saveButton } from './marks.js';
+import { openSave } from './save-panel.js';
 
 /** The room between thumbnails, in pixels. */
 const GAP = 8;
@@ -37,14 +38,14 @@ function shot(image) {
 
   return h('article', { class: 'shot', 'data-id': String(image.id) }, [
     pic,
-    h('p', { class: 'marks' }, [isLiked(image) ? 'Liked' : '']),
+    h('p', { class: 'marks' }, [marksText(image)]),
     h('div', { class: 'over' }, [
       h('p', { class: 'who' }, [h('a', { href: `/designers/${designer.id}` }, [designer.name])]),
       h('p', { class: 'when' }, [
         h('a', { href: `/collections/${image.collection.id}` }, [seasonName(season)]),
         ` · ${lookName(image)}`,
       ]),
-      h('p', { class: 'acts' }, [likeButton(image)]),
+      h('p', { class: 'acts' }, [likeButton(image), saveButton(image)]),
     ]),
   ]);
 }
@@ -56,7 +57,7 @@ const ratioOf = ({ renditions: { thumbnail } }) => thumbnail.height / thumbnail.
 export function createGrid() {
   const node = h('div', { class: 'items grid' });
   const life = new AbortController();
-  bindLikes(node, life.signal);
+  bindMarks(node, life.signal, openSave);
   /** @type {{ id: number, node: HTMLElement, ratio: number }[]} */
   const placed = [];
   let width = 0;

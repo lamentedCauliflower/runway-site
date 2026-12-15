@@ -1,8 +1,10 @@
 // The UI's entry: the routes, and what happens when the address changes.
 
 import { asApiError, setUnauthorizedHandler } from './api.js';
+import { resetBoards } from './boards.js';
 import { must } from './dom.js';
 import { hush, markPlace, onSignOut, setLine, showDock } from './frame.js';
+import { resetMarks } from './marks.js';
 import { accountPage } from './pages/account.js';
 import { collectionPage } from './pages/collection.js';
 import { coming } from './pages/coming.js';
@@ -55,11 +57,18 @@ function signInUrl() {
   return `/sign-in?${new URLSearchParams({ next: back })}`;
 }
 
+/** Lets go of what belongs to the User who was signed in, so the next one sees none of it. */
+function forgetUser() {
+  resetBoards();
+  resetMarks();
+}
+
 /**
  * @param {boolean} ended Whether the User was signed in until now.
  */
 function sendToSignIn(ended) {
   setUser(null);
+  forgetUser();
   forgetPages();
   if (ended) setNotice('Your session ended. Sign in again.');
   navigate(signInUrl(), { replace: true });
@@ -73,6 +82,7 @@ setUnauthorizedHandler(() => {
 onSignOut(() => {
   signOut()
     .then(() => {
+      forgetUser();
       forgetPages();
       navigate('/sign-in');
     })
