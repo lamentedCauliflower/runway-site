@@ -2,7 +2,7 @@
 // timer's count, the photographs coming up, and the dock, on every page.
 
 import { expect, test } from '@playwright/test';
-import { newUser, signedIn } from './support.js';
+import { newUser, pagesOfTheSite, signedIn, visitorPages } from './support.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
 
@@ -51,22 +51,26 @@ test.describe('reduced motion', () => {
     // With it, nothing animates on any page.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     expect(await stack.evaluate((n) => getComputedStyle(n).animationName)).toBe('none');
-    for (const path of [
-      `/collections/${collection}`,
-      '/',
-      '/designers',
-      `/designers/${feed.items[0].collection.designer.id}`,
-      `/images/${feed.items[0].id}`,
-      '/likes',
-      '/boards',
-      '/account',
-    ]) {
+    for (const { name, path } of await pagesOfTheSite(page)) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-      expect(await moving(page), path).toEqual([]);
+      expect(await moving(page), `${name} (${path})`).toEqual([]);
       expect(
         await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior),
-        `${path}: scrolling`,
+        `${name} (${path}): scrolling`,
+      ).toBe('auto');
+    }
+  });
+
+  test('the pages of a visitor have nothing that moves either', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    for (const { name, path } of visitorPages) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+      expect(await moving(page), `${name} (${path})`).toEqual([]);
+      expect(
+        await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior),
+        `${name} (${path}): scrolling`,
       ).toBe('auto');
     }
   });

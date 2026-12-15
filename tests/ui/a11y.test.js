@@ -4,41 +4,9 @@
 // Images.
 
 import { expect, test } from '@playwright/test';
-import { newUser, signedIn } from './support.js';
+import { newUser, pagesOfTheSite, signedIn, visitorPages } from './support.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
-
-/**
- * Every page of the site a signed-in User reaches, by address, with the
- * address the dock marks as the current place (if any).
- *
- * @param {Page} page
- * @returns {Promise<{ name: string, path: string, here: string | null }[]>}
- */
-async function pagesOfTheSite(page) {
-  const feed = await (
-    await page.request.get('/api/images', { params: { order: 'newest' } })
-  ).json();
-  const image = feed.items[0];
-  const board = await (
-    await page.request.post('/api/boards', { data: { name: 'Tailoring' } })
-  ).json();
-  expect((await page.request.put(`/api/boards/${board.id}/saves/${image.id}`)).status()).toBe(204);
-  expect((await page.request.put(`/api/images/${image.id}/like`)).status()).toBeLessThan(300);
-  return [
-    { name: 'the Feed', path: '/', here: '/' },
-    { name: 'the Feed, newest first', path: '/?order=newest', here: '/' },
-    { name: 'the Designers', path: '/designers', here: '/designers' },
-    { name: 'a Designer', path: `/designers/${image.collection.designer.id}`, here: '/designers' },
-    { name: 'a Collection', path: `/collections/${image.collection.id}`, here: null },
-    { name: 'an Image', path: `/images/${image.id}`, here: null },
-    { name: 'my Likes', path: '/likes', here: '/likes' },
-    { name: 'my Boards', path: '/boards', here: '/boards' },
-    { name: 'a Board', path: `/boards/${board.id}`, here: '/boards' },
-    { name: 'my account', path: '/account', here: '/account' },
-    { name: 'a page that is not there', path: '/nowhere', here: null },
-  ];
-}
 
 /**
  * The structure of the page on screen: what a screen reader's rotor lists.
@@ -171,24 +139,22 @@ test.describe('accessibility, WCAG 2.2 AA', () => {
   test('the account pages of a visitor have their landmarks, headings and named fields', async ({
     page,
   }) => {
-    for (const path of [
-      '/sign-in',
-      '/sign-up',
-      '/reset-password',
-      '/verify-email',
-      '/verify-email#token=nonsense',
-    ]) {
+    for (const { name, path } of visitorPages) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
       const found = await structure(page);
-      expect(found.lang, path).toBe('en');
-      expect(found.mains, path).toBe(1);
-      expect(found.unnamed, path).toEqual([]);
-      expect(found.title, path).toMatch(/\S/);
+      const where = `${name} (${path})`;
+      expect(found.lang, where).toBe('en');
+      expect(found.mains, where).toBe(1);
+      expect(found.unnamed, where).toEqual([]);
+      expect(found.title, where).toMatch(/\S/);
+      expect(found.headings[0]?.level, `${where}: the first heading`).toBe(1);
+      expect(found.duplicateIds, where).toEqual([]);
+      expect(found.images, `${where}: img with no alt`).toEqual([]);
     }
   });
 
-  test('toggles say what they are: aria-pressed on views, Likes and Boards, aria-current on the dock', async ({
+  test('toggles say what they are: aria-pressed on views and Likes, aria-current on the dock', async ({
     page,
     request,
   }) => {
@@ -220,6 +186,28 @@ test.describe('accessibility, WCAG 2.2 AA', () => {
     await expect(page.locator('nav#dock')).toHaveAttribute('aria-label', 'Places');
   });
 
+  test('a Board choice in the Save panel says whether the Image is on it, by aria-pressed', async ({
+    page,
+    request,
+  }) => {
+    await signedIn(page, await newUser(request));
+    expect((await page.request.post('/api/boards', { data: { name: 'Tailoring' } })).status()).toBe(
+      201,
+    );
+    await page.goto('/');
+    const shot = page.locator('.shot').first();
+    await expect(shot).toBeVisible();
+    await shot.hover();
+    await shot.locator('.save').click();
+    const dialog = page.getByRole('dialog', { name: 'Save to Boards' });
+    const choice = dialog.getByRole('button', { name: 'Tailoring', exact: true });
+    await expect(choice).toHaveAttribute('aria-pressed', 'false');
+    await choice.click();
+    await expect(choice).toHaveAttribute('aria-pressed', 'true');
+    await choice.click();
+    await expect(choice).toHaveAttribute('aria-pressed', 'false');
+  });
+
   test('a dialog is named, and a failure in the dock is announced by role=status', async ({
     page,
     request,
@@ -246,23 +234,16 @@ test.describe('accessibility, WCAG 2.2 AA', () => {
     request,
   }) => {
     await signedIn(page, await newUser(request));
-    const [image] = (
-      await (await page.request.get('/api/images', { params: { order: 'newest' } })).json()
-    ).items;
     const pattern = /^.+, .+, Look \d+$/;
-    for (const path of [
-      '/',
-      '/?order=newest',
-      `/images/${image.id}`,
-      `/collections/${image.collection.id}`,
-    ]) {
+    for (const { name, path, images } of await pagesOfTheSite(page)) {
       await page.goto(path);
-      await expect(page.locator('img[alt]:not([alt=""])').first()).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+      if (images) await expect(page.locator('img[alt]:not([alt=""])').first()).toBeVisible();
       const alts = await page
         .locator('img[alt]:not([alt=""])')
         .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('alt') ?? ''));
-      expect(alts.length, path).toBeGreaterThan(0);
-      for (const alt of alts) expect(alt, path).toMatch(pattern);
+      if (images) expect(alts.length, `${name} (${path})`).toBeGreaterThan(0);
+      for (const alt of alts) expect(alt, `${name} (${path})`).toMatch(pattern);
     }
     await page.goto('/');
     await page.getByRole('button', { name: 'One at a time' }).click();
@@ -271,7 +252,6 @@ test.describe('accessibility, WCAG 2.2 AA', () => {
       .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('alt') ?? ''));
     expect(alts.length).toBeGreaterThan(0);
     for (const alt of alts) expect(alt).toMatch(pattern);
-    expect(image.collection.designer.name).toBeTruthy();
   });
 
   test('the palette’s text meets 4.5:1, and the text on every page is as legible', async ({

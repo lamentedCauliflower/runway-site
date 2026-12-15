@@ -3,7 +3,7 @@
 // `phone` project in `playwright.config.js` runs this file alone.
 
 import { expect, test } from '@playwright/test';
-import { newUser, signedIn } from './support.js';
+import { newUser, pagesOfTheSite, signedIn, visitorPages } from './support.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
 
@@ -73,11 +73,11 @@ async function expectDockClear(page, where) {
 
 test.describe('on a phone, 360 px wide, by touch', () => {
   test('the pages of a visitor fit and can be used by touch', async ({ page }) => {
-    for (const path of ['/sign-in', '/sign-up', '/reset-password', '/verify-email#token=nope']) {
+    for (const { name, path } of visitorPages) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-      await expectFits(page, path);
-      await expectTargets(page, path);
+      await expectFits(page, name);
+      await expectTargets(page, name);
     }
     await page.goto('/sign-in');
     await page
@@ -90,38 +90,14 @@ test.describe('on a phone, 360 px wide, by touch', () => {
 
   test('every page of a User fits, with its controls to hand', async ({ page, request }) => {
     await signedIn(page, await newUser(request));
-    const feed = await (
-      await page.request.get('/api/images', { params: { order: 'newest' } })
-    ).json();
-    const image = feed.items[0];
-    const board = await (
-      await page.request.post('/api/boards', { data: { name: 'Tailoring' } })
-    ).json();
-    expect((await page.request.put(`/api/boards/${board.id}/saves/${image.id}`)).status()).toBe(
-      204,
-    );
-    expect((await page.request.put(`/api/images/${image.id}/like`)).status()).toBeLessThan(300);
-    const pages = [
-      ['feed', '/'],
-      ['feed newest', '/?order=newest'],
-      ['designers', '/designers'],
-      ['designer', `/designers/${image.collection.designer.id}`],
-      ['collection', `/collections/${image.collection.id}`],
-      ['image', `/images/${image.id}`],
-      ['likes', '/likes'],
-      ['boards', '/boards'],
-      ['board', `/boards/${board.id}`],
-      ['account', '/account'],
-      ['not found', '/nowhere'],
-    ];
-    for (const [name, path] of pages) {
+    for (const { name, path } of await pagesOfTheSite(page)) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
       await expect(page.locator('.timer')).toHaveCount(0);
       await expectFits(page, name);
       await expectTargets(page, name);
       await expectDockClear(page, name);
-      await page.screenshot({ path: `test-results/phone-${name.replace(' ', '-')}.png` });
+      await page.screenshot({ path: `test-results/phone-${name.replace(/\W+/g, '-')}.png` });
     }
   });
 

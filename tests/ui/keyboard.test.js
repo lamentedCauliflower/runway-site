@@ -21,10 +21,11 @@ async function tabTo(page, control, limit = 120) {
   const target = control.first();
   for (let presses = 0; presses < limit; presses++) {
     if (await target.evaluate((node) => node === document.activeElement).catch(() => false)) {
-      await expectRing(page);
       return;
     }
     await page.keyboard.press('Tab');
+    // Each stop on the way, not only the last, is drawn with a ring.
+    await expectRing(page);
   }
   await expect(target, 'reached with the Tab key').toBeFocused();
 }
@@ -45,7 +46,10 @@ async function expectRing(page) {
     const element = document.activeElement;
     if (!element || element === document.body) return 'body';
     const style = getComputedStyle(element);
-    return style.outlineStyle === 'none' && style.boxShadow === 'none' ? 'none' : 'ring';
+    const drawn = style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0;
+    return drawn || style.boxShadow !== 'none'
+      ? 'ring'
+      : `no ring on ${element.tagName}.${element.className}`;
   });
   expect(ring, 'the focus is in sight').toBe('ring');
 }
@@ -168,7 +172,8 @@ test.describe('by keyboard alone', () => {
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL('/sign-in');
     await expect(page.getByRole('navigation', { name: 'Places' })).toBeHidden();
-    await expectFocusKept(page);
+    // The page changed, and the focus went to its heading.
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
   });
 
   test('the places in the dock, a Board renamed and deleted', async ({ page, request }) => {
@@ -236,6 +241,13 @@ test.describe('by keyboard alone', () => {
     await expect(page.getByRole('alert').or(page.locator('.error')).first()).toContainText(
       /wrong email or password/i,
     );
-    await expectFocusKept(page);
+    // The focus stays on the password field, in sight, to type again.
+    const password = page.getByLabel('Password', { exact: true });
+    await expect(password).toBeFocused();
+    await expectRing(page);
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type(user.password);
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL('/');
   });
 });
