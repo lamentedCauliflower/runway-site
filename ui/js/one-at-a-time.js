@@ -2,7 +2,7 @@
 // reserved from its full Rendition's size, and its thumbnail shows behind it,
 // counting, until the full Rendition has come.
 
-import { altText, lookName, seasonName } from './catalogue.js';
+import { altText, lookName, placeLine, seasonName } from './catalogue.js';
 import { h } from './dom.js';
 import { timer } from './loading.js';
 
@@ -43,6 +43,7 @@ function frame(image) {
       h('p', { class: 'when' }, [
         h('a', { href: `/collections/${image.collection.id}` }, [seasonName(season)]),
       ]),
+      h('p', { class: 'small' }, [placeLine(image)]),
     ]),
   ]);
   article.style.setProperty('--r', String(full.width / full.height));

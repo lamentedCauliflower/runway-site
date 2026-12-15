@@ -523,8 +523,16 @@ html:has(.items.one) {
   }
   .marker {
     margin-block-end: 18px;
-    font-stretch: 50%;
     font-weight: 700;
+    font-stretch: 50%;
+    font-size: clamp(56px, 7.5vw, 120px);
+    line-height: 0.8;
+    text-transform: uppercase;
+    letter-spacing: -0.01em;
+  }
+  .small {
+    font-size: 13px;
+    font-weight: 600;
   }
   .who {
     font-size: 24px;

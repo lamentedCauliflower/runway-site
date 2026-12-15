@@ -17,7 +17,7 @@ import { ApiError, isRecord } from './api.js';
  * @property {number} id
  * @property {number} position 0-based place in its Image Collection.
  * @property {{ id: number, kind: string }} image_collection
- * @property {{ id: number, designer: { id: number, name: string }, season: Season }} collection
+ * @property {{ id: number, designer: { id: number, name: string }, season: Season, category?: string, gender?: string, city?: { name: string } | null }} collection
  * @property {{ thumbnail: Rendition, full: Rendition }} renditions
  *
  * @typedef {object} ImagesPage
@@ -68,6 +68,34 @@ export function lookName(image) {
 export function altText(image) {
   const { designer, season } = image.collection;
   return `${designer.name}, ${seasonName(season)}, ${lookName(image)}`;
+}
+
+const CATEGORY = /** @type {Record<string, string>} */ ({
+  ready_to_wear: 'Ready-to-Wear',
+  haute_couture: 'Haute Couture',
+  swim: 'Swim',
+  bridal: 'Bridal',
+});
+
+const GENDER = /** @type {Record<string, string>} */ ({ women: 'Women', men: 'Men' });
+
+/**
+ * The line under an Image in One at a time: its category, gender and city, and
+ * its kind when it is not a runway Image.
+ *
+ * @param {ImageItem} image
+ */
+export function placeLine(image) {
+  const { category, gender, city } = image.collection;
+  const { kind } = image.image_collection;
+  return [
+    category && CATEGORY[category],
+    gender && GENDER[gender],
+    city?.name,
+    kind !== 'runway' && KIND[kind],
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /** @param {unknown} value @returns {value is Rendition} */
