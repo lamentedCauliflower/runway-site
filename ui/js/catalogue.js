@@ -275,8 +275,13 @@ export function showName(image) {
  * @property {CollectionItem[]} collections Newest Season first.
  */
 
-/** @param {unknown} value @returns {value is ImageItem | null} */
-const isCover = (value) => value === null || isImage(value);
+/**
+ * Says whether a value is a Cover: an Image, or null for a Designer without one.
+ *
+ * @param {unknown} value
+ * @returns {value is ImageItem | null}
+ */
+export const isCover = (value) => value === null || isImage(value);
 
 /** @param {unknown} value @returns {value is DesignerItem} */
 const isDesignerItem = (value) =>

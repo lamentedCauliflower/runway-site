@@ -3,11 +3,12 @@
 import { asApiError, setUnauthorizedHandler } from './api.js';
 import { resetBoards } from './boards.js';
 import { must } from './dom.js';
-import { hush, markPlace, onSignOut, setLine, showDock } from './frame.js';
+import { arrive, markPlace, onSignOut, setLine, showDock } from './frame.js';
 import { resetMarks } from './marks.js';
 import { accountPage } from './pages/account.js';
+import { boardPage } from './pages/board.js';
+import { boardsPage } from './pages/boards.js';
 import { collectionPage } from './pages/collection.js';
-import { coming } from './pages/coming.js';
 import { confirmEmailPage } from './pages/confirm-email.js';
 import { designerPage } from './pages/designer.js';
 import { designersPage } from './pages/designers.js';
@@ -47,7 +48,8 @@ addRoute('/designers', designersPage);
 addRoute(/^\/designers\/(\d+)$/, designerPage);
 addRoute(/^\/collections\/(\d+)$/, collectionPage);
 addRoute('/likes', likesPage);
-addRoute('/boards', coming('Boards'));
+addRoute('/boards', boardsPage);
+addRoute(/^\/boards\/(\d+)$/, boardPage);
 addRoute('/account', accountPage);
 addRoute(/^\/images\/(\d+)$/, imagePage);
 
@@ -138,7 +140,7 @@ async function draw() {
   shown = page;
   main.replaceChildren(page.node);
   document.title = `${page.title} · ${SITE}`;
-  hush();
+  arrive();
   showDock(currentUser()?.display_name ?? null);
   setLine(page.line ?? null);
   markPlace(url.pathname);

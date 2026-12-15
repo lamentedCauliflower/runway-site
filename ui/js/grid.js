@@ -11,6 +11,8 @@ import { openSave } from './save-panel.js';
 const GAP = 8;
 /** How wide a column likes to be, in pixels. */
 const COLUMN = 236;
+/** A ghost's height over its width. */
+const GHOST_RATIO = 1.5;
 
 /**
  * One Image of the Grid.
@@ -64,6 +66,8 @@ export function createGrid() {
   let columnWidth = 0;
   /** The height of each column so far. @type {number[]} */
   let heights = [];
+  /** The ghosts of Images the catalogue has taken out: blurred blocks that take a column's room after the Images. @type {HTMLElement[]} */
+  let blurs = [];
 
   /**
    * Lays out the items from `from` on, in the shortest column each.
@@ -93,6 +97,17 @@ export function createGrid() {
     columnWidth = (width - GAP * (columns - 1)) / columns;
     heights = Array(columns).fill(0);
     place(0);
+    for (const ghost of blurs) {
+      const height = columnWidth * GHOST_RATIO;
+      const column = heights.indexOf(Math.min(...heights));
+      const { style } = ghost;
+      style.setProperty('--w', `${columnWidth}px`);
+      style.setProperty('--h', `${height}px`);
+      style.setProperty('--x', `${column * (columnWidth + GAP)}px`);
+      style.setProperty('--y', `${heights[column]}px`);
+      heights[column] += height + GAP;
+    }
+    node.style.setProperty('--grid-h', `${Math.max(0, ...heights) - GAP}px`);
   }
 
   const resize = new ResizeObserver(() => {
@@ -110,8 +125,19 @@ export function createGrid() {
         ...nodes.map((n, i) => ({ id: images[i].id, node: n, ratio: ratioOf(images[i]) })),
       );
       node.append(...nodes);
-      if (width) place(from);
+      if (width && !blurs.length) place(from);
       else relayout();
+    },
+    /**
+     * Draws that many ghosts after the Images, in place of any it drew before.
+     *
+     * @param {number} count
+     */
+    ghosts(count) {
+      for (const ghost of blurs) ghost.remove();
+      blurs = Array.from({ length: count }, () => h('div', { class: 'ghost' }));
+      node.append(...blurs);
+      relayout();
     },
     /**
      * Takes an Image out and closes the gap it leaves.
@@ -147,11 +173,13 @@ export function createGrid() {
       life.abort();
       resize.disconnect();
       placed.length = 0;
+      blurs = [];
       node.replaceChildren();
     },
     /** Takes every Image out. */
     clear() {
       placed.length = 0;
+      blurs = [];
       heights = heights.map(() => 0);
       node.replaceChildren();
       node.style.setProperty('--grid-h', '0px');

@@ -123,6 +123,15 @@ export function createOneAtATime() {
       node.insertBefore(made, node.children[index] ?? null);
       near.observe(made);
     },
+    /**
+     * Draws that many ghosts after the Images, in place of any it drew before.
+     *
+     * @param {number} count
+     */
+    ghosts(count) {
+      for (const ghost of node.querySelectorAll('.ghost')) ghost.remove();
+      node.append(...Array.from({ length: count }, () => h('div', { class: 'ghost' })));
+    },
     /** Frames are sized by CSS, so there is nothing to lay out. */
     attached() {},
     /** Stops watching the page and lets go of the Images: the view is not used again. */
