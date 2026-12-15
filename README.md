@@ -117,7 +117,7 @@ Three checks cover the UI, and `devenv test` runs all three, in this order, afte
 
 All three come from nixpkgs through devenv (`typescript`, `biome` and `playwright-test` with the matching `playwright-driver.browsers`), so there is no `package.json` and no `node_modules`. `enterShell` links `.playwright-modules` (git ignores it) to Playwright's modules, so that `tsc` can type the tests too.
 
-`devenv test` starts the stack itself (Postgres, RustFS, Mailpit, `runway-api`, the sample catalogue and the site, but no Worker), waits for the site, and runs the suite with `RUNWAY_SITE_TEST_URL`, `RUNWAY_ADMIN_TEST_URL`, `MAILPIT_TEST_URL` and `RUNWAY_ADMIN_TEST_PASSWORD` set to the ports it was given. In that run the site's per-IP rate limit is raised to 100000 and Argon2's costs are cheap, so the suite does not meet a 429 and every sign-up is quick. To run a check alone, in the devenv shell:
+`devenv test` starts the stack itself (Postgres, RustFS, Mailpit, `runway-api`, the sample catalogue and the site, but no Worker), waits for the site, and runs the suite with `RUNWAY_SITE_TEST_URL`, `RUNWAY_ADMIN_TEST_URL` and `MAILPIT_TEST_URL` set to URLs on the ports it was given, and `RUNWAY_ADMIN_TEST_PASSWORD` set to the dev Admin's password. In that run the site's per-IP rate limit is raised to 100000 and Argon2's costs are cheap, so the suite does not meet a 429 and every sign-up is quick. To run a check alone, in the devenv shell:
 
 ```sh
 devenv shell -- tsc --noEmit
@@ -144,7 +144,7 @@ Under `devenv up` the site keeps its default limit of 20 requests a minute to ea
 
 ```sh
 devenv shell -- playwright test tests/ui/likes.test.js
-devenv shell -- playwright test tests/ui/likes.test.js -g 'part of a title' --project=firefox
+devenv shell -- playwright test tests/ui/likes.test.js -g 'on the Grid' --project=firefox
 devenv shell -- playwright test --list    # every test, by file and title
 ```
 
@@ -154,11 +154,11 @@ There are two projects in `playwright.config.js`, both Firefox: `firefox` runs e
 
 A test drives the browser against the real stack and gets to a state the way a person or the Operator would, and fakes the network only where the stack cannot fail on demand. `tests/ui/support.js` is what tests share:
 
-- **A User of their own.** `newUser(request, { verified, disabled })` signs a User up with an address no other test uses, reads the verification mail from Mailpit's HTTP API (`/api/v1/search` and `/api/v1/message/<id>`) and verifies it, so a new User has no Likes and no Boards, which is the empty state. `verified: false` stops before the mail, and `disabled: true` runs `target/debug/runway-site disable-user` (`RUNWAY_SITE_TEST_BINARY` names another binary), as the Operator would. `tokenFromMail` and `linkFromMail` give the token, or the whole link, of the n-th mail to an address, for the pages a mail link opens.
+- **A User of their own.** `newUser(request, { verified, disabled })` signs a User up with an address no other test uses, reads the verification mail from Mailpit's HTTP API (`/api/v1/search` and `/api/v1/message/<id>`) and verifies it, so a new User has no Likes and no Boards, which is the empty state. `verified: false` stops before the mail, and `disabled: true` runs `target/debug/runway-site disable-user` (`RUNWAY_SITE_TEST_BINARY` names another binary), as the Operator would. `tokenFromMail(request, email, count)` gives the token in the link of the `count`-th mail to an address (the first by default), and `linkFromMail(request, email, path)` gives the whole link to one page (`/verify-email`, `/reset-password` or `/confirm-email`) found in the mails to an address, for the pages a mail link opens.
 - **Signed in.** `signedIn(page, account)` signs in through the sign-in page's own form and waits for the dock.
 - **An Image Hidden.** `setImageHidden(request, imageId, hidden)` Hides or unhides an Image through runway's Admin Console API, signing in as the dev Admin (`dev`, password `runway-dev-password`) that `devenv.nix` declares to `runway-api`. The Image is Hidden for every test while it is, so a test that Hides one puts it back, in a `finally`.
 - **A fault.** Where the stack cannot fail on demand, a test intercepts the route with `page.route`: `route.fulfill({ status: 502 })` for a catalogue error, `route.abort()` for a network error, a handler that never answers for a call that is slow, and an answer built from the real one (`route.fetch()`) where a page needs a shuffle it can follow or a short page. `tests/ui/api-client.test.js`, `tests/ui/back.test.js` and `tests/ui/designers.test.js` have examples.
-- **Every page.** `pagesOfTheSite(page)` makes a Board with an Image Saved to it and Liked, and lists every page a signed-in User reaches, for the keyboard, phone and accessibility walks; `drawn(page, entry)` waits until a page's list is on the screen before a walk inspects it.
+- **Every page.** `pagesOfTheSite(page)` makes a Board with an Image Saved to it and Liked, and lists every page a signed-in User reaches, for the accessibility, phone and reduced-motion walks; `drawn(page, entry)` waits until a page's list is on the screen before a walk inspects it.
 
 A new test file is `tests/ui/<name>.test.js`: it uses `support.js` for its Users and signs in through the form, and goes to the state it needs by the means above, never by editing the database.
 
