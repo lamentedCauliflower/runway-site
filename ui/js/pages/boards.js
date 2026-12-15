@@ -9,7 +9,11 @@ import { bigWords } from '../list-tail.js';
 import { navigate } from '../router.js';
 import { thumb } from '../thumb.js';
 
-/** @param {number} count */
+/**
+ * Counts Saves in words: "1 Save", "3 Saves".
+ *
+ * @param {number} count
+ */
 export const savesOf = (count) => `${count} Save${count === 1 ? '' : 's'}`;
 
 /**

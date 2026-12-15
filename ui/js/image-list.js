@@ -70,7 +70,7 @@ function isSnapshot(value) {
  * from its cursor, so it is the same shuffle.
  *
  * @param {ListOptions} options
- * @returns {{ node: HTMLElement, line: HTMLElement, dispose: () => void, save: () => ListSnapshot, attached: () => void, restoreFocus: () => boolean }}
+ * @returns {{ node: HTMLElement, line: HTMLElement, dispose: () => void, save: () => ListSnapshot, attached: () => void, restoreFocus: () => boolean, refresh: () => void }}
  */
 export function imageList({
   load,
@@ -262,5 +262,7 @@ export function imageList({
     // The Grid lays out from its width, which it has only once it is on the page.
     attached: () => view.attached(),
     restoreFocus,
+    // Draws the end or the empty words again, for words that changed under the list.
+    refresh: () => tail.refresh(),
   };
 }

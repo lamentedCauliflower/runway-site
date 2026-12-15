@@ -30,6 +30,22 @@ function missing(failure = null) {
 }
 
 /**
+ * What the Board page keeps for Back: its list, and how many Saves the Board held when the User left.
+ *
+ * @typedef {object} BoardSnapshot
+ * @property {number} total
+ * @property {unknown} list
+ */
+
+/** @param {unknown} value @returns {value is BoardSnapshot} */
+const isBoardSnapshot = (value) =>
+  typeof value === 'object' &&
+  value !== null &&
+  'total' in value &&
+  typeof value.total === 'number' &&
+  'list' in value;
+
+/**
  * The Board page: its Saves in a list of the two views, under its name and count.
  *
  * @param {import('../router.js').Context} context
@@ -43,6 +59,9 @@ export async function boardPage({ match, restored }) {
 
   let { name } = board;
   let total = board.save_count;
+  // A list drawn again from what the User left is true only while the Board holds as many Saves:
+  // one made or lost since would show as a false Hidden ghost, so the list loads afresh.
+  const again = isBoardSnapshot(restored) && restored.total === total ? restored.list : undefined;
 
   const title = h('span', { class: 'yours-type name' }, [name]);
   const count = h('span', { class: 'n' }, [savesOf(total)]);
@@ -80,7 +99,7 @@ export async function boardPage({ match, restored }) {
       count.textContent = savesOf(total);
     },
     ghosts: (shown) => total - shown,
-    restored,
+    restored: again,
   });
 
   /** Asks for a new name in a panel, and renames the Board. */
@@ -120,6 +139,7 @@ export async function boardPage({ match, restored }) {
         name = renamed.name;
         boardRenamed(renamed);
         title.textContent = name;
+        list.refresh();
         document.title = `${name} · ${SITE}`;
         panel.dialog.close();
       },
@@ -170,7 +190,7 @@ export async function boardPage({ match, restored }) {
     ]),
     line: list.line,
     dispose: list.dispose,
-    save: list.save,
+    save: () => ({ total, list: list.save() }),
     attached: list.attached,
     restoreFocus: list.restoreFocus,
   };

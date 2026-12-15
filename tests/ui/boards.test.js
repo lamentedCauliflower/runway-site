@@ -176,6 +176,48 @@ test.describe('A Board', () => {
     await expect(page.locator('.board .sub')).toContainText('0 Saves');
   });
 
+  test('renaming an empty Board changes the name in its empty words too', async ({
+    page,
+    request,
+  }) => {
+    await signedIn(page, await newUser(request), '/boards');
+    const [board] = await makeBoards(page, ['Tailoring']);
+    await page.goto(`/boards/${board}`);
+    await expect(page.locator('.empty')).toContainText('Save an Image to Tailoring');
+
+    await page.getByRole('button', { name: 'Rename' }).click();
+    const panel = page.getByRole('dialog', { name: 'Rename the Board' });
+    await panel.getByLabel('Name').fill('Evening wear');
+    await panel.getByRole('button', { name: 'Rename', exact: true }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(page.locator('.empty')).toContainText('Save an Image to Evening wear');
+    await expect(page.locator('.empty')).not.toContainText('Tailoring');
+  });
+
+  test('Back to a Board after Saving to it is not a false Hidden ghost', async ({
+    page,
+    request,
+  }) => {
+    await signedIn(page, await newUser(request), '/?order=newest');
+    const [x, y, z] = (await feed(page)).slice(0, 3).map((image) => image.id);
+    const [board] = await makeBoards(page, ['Tailoring']);
+    await saveThrough(page, board, [x, z]);
+    await page.goto(`/boards/${board}`);
+    await expect(page.locator('.shot')).toHaveCount(2);
+
+    // Open an Image from the Board, and Save another to the same Board meanwhile.
+    await page.locator(`.shot[data-id="${x}"] .pic`).click();
+    await expect(page).toHaveURL(`/images/${x}`);
+    await saveThrough(page, board, [y]);
+
+    await page.goBack();
+    await expect(page).toHaveURL(`/boards/${board}`);
+    await expect(page.locator('.board .sub')).toContainText('3 Saves');
+    await expect(page.locator('.shot')).toHaveCount(3);
+    await expect(page.locator('.ghost')).toHaveCount(0);
+    await expect(page.locator('.tail')).not.toContainText('taken');
+  });
+
   test('a Hidden Save is a ghost with a note, and the count still has it', async ({
     page,
     request,

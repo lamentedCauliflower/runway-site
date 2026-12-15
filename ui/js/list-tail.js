@@ -21,6 +21,8 @@ const NEAR = 1600;
  */
 
 /**
+ * Draws big words over a line of text, for an empty list.
+ *
  * @param {string} title
  * @param {string} text
  */
