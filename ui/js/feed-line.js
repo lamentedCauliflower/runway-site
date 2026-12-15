@@ -214,18 +214,18 @@ export function feedLine(filters, go) {
   if (!filters.gender) unset.push(['gender', 'Women or men']);
   if (!filters.city) unset.push(['city', 'City']);
 
-  /** @param {string} which @param {string} text @param {string} className */
-  const button = (which, text, className) =>
+  /** @param {{ which: string, text: string, className: string }} options */
+  const button = ({ which, text, className }) =>
     h('button', { type: 'button', class: className, 'data-filter': which }, [text]);
 
   const sentence = h('p', { class: 'sentence' }, [
-    ...said.flatMap(([which, text, glue]) => [glue, button(which, text, 'phrase')]),
+    ...said.flatMap(([which, text, glue]) => [glue, button({ which, text, className: 'phrase' })]),
     '.',
   ]);
   const narrow = unset.length
     ? h('p', { class: 'narrow' }, [
         'Narrow it by ',
-        ...unset.flatMap(([which, text], i) => [i ? ', ' : '', button(which, text, 'quiet')]),
+        ...unset.flatMap(([which, text], i) => [i ? ', ' : '', button({ which, text, className: 'quiet' })]),
       ])
     : null;
   const node = h('div', { class: 'feedline', role: 'group', 'aria-label': 'Order and filters' }, [
@@ -263,23 +263,20 @@ export function feedLine(filters, go) {
  */
 export async function nameThem(filters, phrase) {
   const isId = (/** @type {string | undefined} */ value) => /^\d+$/.test(value ?? '');
-  /**
-   * @param {string} which
-   * @param {string} text
-   */
-  const write = (which, text) => {
+  /** @param {{ which: string, text: string }} options */
+  const write = ({ which, text }) => {
     const target = phrase(which);
     if (target) target.textContent = text;
   };
   await Promise.all([
     isId(filters.designer) &&
       api('GET', `/designers/${filters.designer}`, { handleUnauthorized: false }).then((found) =>
-        write('designer', `by ${asDesigner(found).name}`),
+        write({ which: 'designer', text: `by ${asDesigner(found).name}` }),
       ),
     isId(filters.city) &&
       api('GET', '/cities', { handleUnauthorized: false }).then((answer) => {
         const city = asCities(answer).find((c) => String(c.id) === filters.city);
-        if (city) write('city', `shown in ${city.name}`);
+        if (city) write({ which: 'city', text: `shown in ${city.name}` });
       }),
   ]);
 }
