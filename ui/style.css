@@ -603,7 +603,11 @@ dialog.panel {
     margin-block-start: 14px;
   }
   h2 {
-    font-size: 1.1rem;
+    margin: 0;
+    font-size: 22px;
+    font-weight: 800;
+    font-stretch: 125%;
+    line-height: 1.1;
   }
   .find input {
     inline-size: 100%;
