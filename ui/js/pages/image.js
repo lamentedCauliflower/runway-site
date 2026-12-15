@@ -29,6 +29,7 @@ function noSuchImage() {
 export async function imagePage({ match }) {
   const id = match[1];
   let image;
+  const sent = performance.now();
   try {
     image = asImage(await api('GET', `/images/${id}`));
   } catch (error) {
@@ -36,7 +37,7 @@ export async function imagePage({ match }) {
     throw error;
   }
 
-  seen([image]);
+  seen([image], sent);
   const { collection, image_collection: show } = image;
   const kind = showName(image);
   const list = imageList({

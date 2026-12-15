@@ -36,10 +36,13 @@ const saveQueue = new Map();
 
 /** Counts the Users the site has had: a call one made is not answered for the next. */
 let generation = 0;
+/** When the site last let go of a User, by `performance.now()`: an answer to a request sent before it is the last User's. */
+let resetAt = Number.NEGATIVE_INFINITY;
 
 /** Another User may sign in: nothing this User liked or Saved, or was shown, is kept, and calls still on their way are let go of. */
 export function resetMarks() {
   generation += 1;
+  resetAt = performance.now();
   for (const map of [marks, known, touched, queue, saves, saveQueue]) map.clear();
 }
 
@@ -66,9 +69,10 @@ function announceSave(id) {
  * the API began to give before the User's last change replace that change.
  *
  * @param {import('./catalogue.js').ImageItem[]} images
- * @param {number} [since] When the request that brought them was sent, by `performance.now()`.
+ * @param {number} [since] When the request that brought them was sent, by `performance.now()`. An answer to a request sent before the last `resetMarks()` is the last User's, and is let go of.
  */
 export function seen(images, since = Number.POSITIVE_INFINITY) {
+  if (since < resetAt) return;
   for (const image of images) {
     known.set(image.id, image);
     seenSaves(image, since);

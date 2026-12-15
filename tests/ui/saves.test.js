@@ -465,6 +465,51 @@ test.describe('Save', () => {
     await expect(status(page)).not.toContainText('isn’t on');
     await expect(page.locator(`.shot[data-id="${id}"] .save`)).toHaveText('Save');
   });
+
+  test('a page of Images the last User asked for, answered for the next, does not mark theirs', async ({
+    page,
+    request,
+  }) => {
+    const id = (await feed(page))[0].id;
+    expect((await page.request.put(`/api/images/${id}/like`)).ok()).toBe(true);
+    const [mine] = await makeBoards(page, ['Private to A']);
+    expect((await page.request.put(`/api/boards/${mine}/saves/${id}`)).ok()).toBe(true);
+    // What the API would have answered A: the Image Liked and Saved by A.
+    const asA = await (
+      await page.request.get('/api/images', { params: { order: 'newest' } })
+    ).json();
+    expect(asA.items.find((/** @type {{ id: number }} */ image) => image.id === id).liked).toBe(
+      true,
+    );
+
+    /** @type {(() => Promise<void>) | undefined} */
+    let release;
+    await page.route(/\/api\/images\?.*cursor=/, async (route) => {
+      if (release) return route.continue();
+      release = () =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ items: asA.items, next_cursor: null }),
+        });
+    });
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect.poll(() => release !== undefined).toBe(true);
+
+    await nextUser(page, request);
+    const same = page.locator(`.shot[data-id="${id}"]`);
+    await expect(same.locator('.like')).toHaveAttribute('aria-pressed', 'false');
+    await release?.();
+    // Let the answer reach the page's code.
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
+
+    await same.hover();
+    const sent = page.waitForRequest((r) => r.url().endsWith(`/api/images/${id}/like`));
+    await same.locator('.like').click();
+    expect((await sent).method()).toBe('PUT');
+    await expect(same.locator('.like')).toHaveAttribute('aria-pressed', 'true');
+    await expect(same.locator('.save')).toHaveText('Save');
+  });
 });
 
 test.describe('Save on a phone, 360 px wide, by touch', () => {
