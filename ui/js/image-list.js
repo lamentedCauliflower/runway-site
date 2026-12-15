@@ -57,7 +57,16 @@ function isSnapshot(value) {
  * @param {ListOptions} options
  * @returns {{ node: HTMLElement, line: HTMLElement, dispose: () => void, save: () => ListSnapshot, attached: () => void, restoreFocus: () => boolean }}
  */
-export function imageList({ load, empty, end, badLink, current, onFirst, restored, onlyLiked = false }) {
+export function imageList({
+  load,
+  empty,
+  end,
+  badLink,
+  current,
+  onFirst,
+  restored,
+  onlyLiked = false,
+}) {
   /** Marks the current Image, once it is in the view. */
   function mark() {
     if (current === undefined) return;
