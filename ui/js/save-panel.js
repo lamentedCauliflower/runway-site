@@ -110,7 +110,10 @@ export async function openSave(id, opener) {
   const life = new AbortController();
   onSave((saidId) => saidId === id && press(), life.signal);
 
-  const panel = open('Save to Boards', [list, saved.node, form], opener, {
+  const panel = open({
+    label: 'Save to Boards',
+    content: [list, saved.node, form],
+    opener,
     heading: `Save ${lookName(image)} by ${image.collection.designer.name} to`,
     closeLabel: 'Done',
     closeClass: 'btn',

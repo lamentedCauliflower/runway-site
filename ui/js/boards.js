@@ -16,6 +16,8 @@ const EVENT = 'runway:boards';
 const names = new Map();
 /** The list being fetched or fetched, until a Save makes it stale. @type {Promise<Board[]> | null} */
 let cache = null;
+/** Counts the Users the site has had, so a list one asked for is not taken in for the next. */
+let generation = 0;
 
 /**
  * @param {unknown} data
@@ -55,10 +57,12 @@ function asBoards(data) {
 
 /** @returns {Promise<Board[]>} */
 function load() {
+  const mine = generation;
   const asked = api('GET', '/boards')
     .then(asBoards)
     .then(
       (boards) => {
+        if (mine !== generation) return boards;
         for (const board of boards) names.set(board.id, board.name);
         dispatchEvent(new Event(EVENT));
         return boards;
@@ -90,6 +94,13 @@ export function boardName(id) {
 /** A Save changes the order and the counts of the list, so it is asked for again next time. */
 export function forgetBoards() {
   cache = null;
+}
+
+/** Another User may sign in: nothing of this User's Boards, or their names, is kept. */
+export function resetBoards() {
+  generation += 1;
+  cache = null;
+  names.clear();
 }
 
 /**

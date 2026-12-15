@@ -4,7 +4,7 @@
 // panel by keyboard and at phone width.
 
 import { expect, test } from '@playwright/test';
-import { newUser, signedIn } from './support.js';
+import { newUser, signedIn, signInThroughForm } from './support.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
 
@@ -320,6 +320,47 @@ test.describe('Save', () => {
     await expect(page.locator(`.images [data-id="${image.id}"] .save`)).toHaveText('Save');
     await expect.poll(() => heldBy(page, image.id)).toEqual([]);
     expect(tailoring).toBeGreaterThan(0);
+  });
+
+  test('a User who signs in after another in the same page sees only their own Boards and Saves', async ({
+    page,
+    request,
+  }) => {
+    const [mine] = await makeBoards(page, ['Private to A']);
+    const shot = page.locator('.shot').first();
+    const id = Number(await shot.getAttribute('data-id'));
+    await pressSave(shot);
+    await expect(board(page, 'Private to A')).toBeVisible();
+    await board(page, 'Private to A').click();
+    await expect.poll(() => heldBy(page, id)).toEqual([mine]);
+    await page.keyboard.press('Escape');
+    await expect(shot.locator('.save')).toHaveText('On 1 Board');
+    // Opening the panel again leaves A's Boards in the cache.
+    await pressSave(shot);
+    await expect(board(page, 'Private to A')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
+
+    // The page is never reloaded between the two Users.
+    await page
+      .getByRole('navigation', { name: 'Places' })
+      .getByRole('button', { name: 'Sign out' })
+      .click();
+    await expect(page).toHaveURL(/\/sign-in$/);
+    const other = await newUser(request);
+    await signInThroughForm(page, other);
+    await page
+      .getByRole('navigation', { name: 'Places' })
+      .getByRole('link', { name: 'Feed' })
+      .click();
+    await expect(page.locator('.shot').first()).toBeVisible();
+    await makeBoards(page, ['Private to B']);
+
+    const same = page.locator(`.shot[data-id="${id}"]`);
+    await expect(same.locator('.save')).toHaveText('Save');
+    await pressSave(same);
+    await expect(board(page, 'Private to B')).toBeVisible();
+    await expect(board(page, 'Private to B')).toHaveAttribute('aria-pressed', 'false');
+    await expect(panel(page).getByText('Private to A')).toHaveCount(0);
   });
 });
 

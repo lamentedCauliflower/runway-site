@@ -34,6 +34,11 @@ const saves = new Map();
 /** The call each Image and Board is waiting on, keyed `image:board`. @type {Map<string, Promise<unknown>>} */
 const saveQueue = new Map();
 
+/** Another User may sign in: nothing this User liked or Saved, or was shown, is kept. */
+export function resetMarks() {
+  for (const map of [marks, known, touched, queue, saves, saveQueue]) map.clear();
+}
+
 /**
  * @typedef {object} Mark
  * @property {number} id
