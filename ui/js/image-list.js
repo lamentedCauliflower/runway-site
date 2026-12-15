@@ -12,6 +12,15 @@ import { createPager } from './pager.js';
 import { currentView, onView, viewSwitch } from './views.js';
 
 /**
+ * What a list keeps for Back and Forward: the Images that came, where its paging stands and the Image the User opened.
+ *
+ * @typedef {object} ListSnapshot
+ * @property {import('./catalogue.js').ImageItem[]} items
+ * @property {{ count: number, cursor: string | undefined, ended: boolean }} resume
+ * @property {string | undefined} opened The `data-id` of the Image whose item the User last clicked in.
+ */
+
+/**
  * @typedef {object} ListOptions
  * @property {(cursor: string | undefined) => Promise<import('./catalogue.js').ImagesPage>} load
  * @property {{ title: string, text: string }} empty What an empty list says.
@@ -19,16 +28,32 @@ import { currentView, onView, viewSwitch } from './views.js';
  * @property {{ href: string, text: string }} badLink Where a wrong link goes instead.
  * @property {(items: import('./catalogue.js').ImageItem[]) => void} [onFirst] Called with the first Images that come, and again when the list starts over.
  * @property {number} [current] The id of the Image the page is about, which the list marks where it shows it.
+ * @property {unknown} [restored] What `save` gave when the User left this list, to draw it again as it was.
  */
+
+/** @param {unknown} value @returns {value is ListSnapshot} */
+function isSnapshot(value) {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'items' in value &&
+    Array.isArray(value.items) &&
+    'resume' in value &&
+    typeof value.resume === 'object'
+  );
+}
 
 /**
  * A list of Images, paged and drawn in the view the User chose: `node` goes on
- * the page, and `line` (the switch between the views) in the dock.
+ * the page, and `line` (the switch between the views) in the dock. `save`,
+ * `attached` and `restoreFocus` are the page's hooks for Back and Forward: the
+ * list is drawn again from what it kept, loads nothing it had, and goes on
+ * from its cursor, so it is the same shuffle.
  *
  * @param {ListOptions} options
- * @returns {{ node: HTMLElement, line: HTMLElement, dispose: () => void }}
+ * @returns {{ node: HTMLElement, line: HTMLElement, dispose: () => void, save: () => ListSnapshot, attached: () => void, restoreFocus: () => boolean }}
  */
-export function imageList({ load, empty, end, badLink, current, onFirst }) {
+export function imageList({ load, empty, end, badLink, current, onFirst, restored }) {
   /** Marks the current Image, once it is in the view. */
   function mark() {
     if (current === undefined) return;
@@ -60,6 +85,17 @@ export function imageList({ load, empty, end, badLink, current, onFirst }) {
     () => pager,
   );
   const root = h('section', { class: 'images' }, [view.node, tail.node]);
+  const before = isSnapshot(restored) ? restored : undefined;
+  /** The Image the User last opened from this list, which Back puts focus on. @type {string | undefined} */
+  let opened = before?.opened;
+  root.addEventListener(
+    'click',
+    (event) => {
+      const item = event.target instanceof Element ? event.target.closest('[data-id]') : null;
+      opened = item?.getAttribute('data-id') ?? undefined;
+    },
+    { signal: life.signal },
+  );
 
   /** The Image at the top of the screen (not the first in DOM order: the Grid's columns reorder), which a switch of views keeps there. */
   function anchor() {
@@ -105,7 +141,15 @@ export function imageList({ load, empty, end, badLink, current, onFirst }) {
       if (gone) return;
       tail.show(state);
     },
+    resume: before?.resume,
   });
+  if (before) {
+    // Drawn again from what came before, with nothing loaded: the pager goes on from its cursor.
+    loaded.push(...before.items);
+    view.add(loaded);
+    mark();
+    tail.show(pager.state());
+  }
 
   /** Lets go of what the list holds outside its own nodes: call it when the list leaves the page. */
   function dispose() {
@@ -115,5 +159,28 @@ export function imageList({ load, empty, end, badLink, current, onFirst }) {
     view.dispose();
   }
 
-  return { node: root, line: viewSwitch(life.signal), dispose };
+  /** What Back and Forward need to draw the list again as it is. @returns {ListSnapshot} */
+  function save() {
+    return { items: [...loaded], resume: pager.resumeFrom(), opened };
+  }
+
+  /** Puts focus on the Image the User opened, when the list is drawn again. */
+  function restoreFocus() {
+    const id = opened;
+    if (!id) return false;
+    const link = view.node.querySelector(`[data-id="${CSS.escape(id)}"] a.pic`);
+    if (!(link instanceof HTMLElement)) return false;
+    link.focus({ preventScroll: true });
+    return true;
+  }
+
+  return {
+    node: root,
+    line: viewSwitch(life.signal),
+    dispose,
+    save,
+    // The Grid lays out from its width, which it has only once it is on the page.
+    attached: () => view.attached(),
+    restoreFocus,
+  };
 }
