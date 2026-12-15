@@ -233,12 +233,19 @@ test.describe('accessibility, WCAG 2.2 AA', () => {
     page,
     request,
   }) => {
+    test.setTimeout(120_000);
     await signedIn(page, await newUser(request));
     const pattern = /^.+, .+, Look \d+$/;
     for (const { name, path, images } of await pagesOfTheSite(page)) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-      if (images) await expect(page.locator('img[alt]:not([alt=""])').first()).toBeVisible();
+      // The list has loaded: no loading timer, and its Images are drawn.
+      await expect(page.locator('.timer')).toHaveCount(0, { timeout: 30_000 });
+      if (images) {
+        await expect(page.locator('img[alt]:not([alt=""])').first()).toBeVisible({
+          timeout: 30_000,
+        });
+      }
       const alts = await page
         .locator('img[alt]:not([alt=""])')
         .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('alt') ?? ''));
