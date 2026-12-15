@@ -225,7 +225,10 @@ export function feedLine(filters, go) {
   const narrow = unset.length
     ? h('p', { class: 'narrow' }, [
         'Narrow it by ',
-        ...unset.flatMap(([which, text], i) => [i ? ', ' : '', button({ which, text, className: 'quiet' })]),
+        ...unset.flatMap(([which, text], i) => [
+          i ? ', ' : '',
+          button({ which, text, className: 'quiet' }),
+        ]),
       ])
     : null;
   const node = h('div', { class: 'feedline', role: 'group', 'aria-label': 'Order and filters' }, [
