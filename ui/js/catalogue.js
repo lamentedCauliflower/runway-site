@@ -216,3 +216,129 @@ export function asCollection(data) {
     message: 'the site answered with something that is not a Collection',
   });
 }
+
+/**
+ * Checks that what the API sent is one Image, so nothing else is drawn as one.
+ *
+ * @param {unknown} data
+ * @returns {ImageItem}
+ * @throws {ApiError} When it is not.
+ */
+export function asImage(data) {
+  if (isImage(data)) return data;
+  throw new ApiError({
+    status: 200,
+    code: 'internal',
+    message: 'the site answered with something that is not an Image',
+  });
+}
+
+/**
+ * What the Image Collection an Image is in is called in the heading above its
+ * list: a runway one is "the show", the others are named by their kind.
+ *
+ * @param {ImageItem} image
+ */
+export function showName(image) {
+  const { kind } = image.image_collection;
+  return kind === 'runway' ? 'show' : (KIND[kind] ?? 'show').toLowerCase();
+}
+
+/**
+ * @typedef {object} DesignerItem
+ * @property {number} id
+ * @property {string} name
+ * @property {ImageItem | null} cover An Image that stands for it, `null` when it has none.
+ *
+ * @typedef {object} DesignersPage
+ * @property {DesignerItem[]} items
+ * @property {string | null} next_cursor `null` at the end of the list.
+ *
+ * @typedef {object} CollectionItem
+ * @property {number} id
+ * @property {Season} season
+ * @property {string} category
+ * @property {string} gender
+ * @property {{ id: number, name: string, country: string } | null} city
+ * @property {ImageItem | null} cover
+ *
+ * @typedef {object} Designer
+ * @property {number} id
+ * @property {string} name
+ * @property {ImageItem | null} cover
+ * @property {CollectionItem[]} collections Newest Season first.
+ */
+
+/** @param {unknown} value @returns {value is ImageItem | null} */
+const isCover = (value) => value === null || isImage(value);
+
+/** @param {unknown} value @returns {value is DesignerItem} */
+const isDesignerItem = (value) =>
+  isRecord(value) &&
+  typeof value.id === 'number' &&
+  typeof value.name === 'string' &&
+  isCover(value.cover);
+
+/** @param {unknown} value @returns {value is CollectionItem} */
+function isCollectionItem(value) {
+  if (!isRecord(value) || typeof value.id !== 'number') return false;
+  const { season, city } = value;
+  return (
+    isRecord(season) &&
+    typeof season.year === 'number' &&
+    typeof season.term === 'string' &&
+    typeof value.category === 'string' &&
+    typeof value.gender === 'string' &&
+    (city === null ||
+      (isRecord(city) &&
+        typeof city.id === 'number' &&
+        typeof city.name === 'string' &&
+        typeof city.country === 'string')) &&
+    isCover(value.cover)
+  );
+}
+
+/**
+ * Checks that what the API sent is a page of Designers, so nothing else is drawn as one.
+ *
+ * @param {unknown} data
+ * @returns {DesignersPage}
+ * @throws {ApiError} When what the API sent is not a page of Designers.
+ */
+export function asDesignersPage(data) {
+  if (
+    isRecord(data) &&
+    Array.isArray(data.items) &&
+    data.items.every(isDesignerItem) &&
+    (data.next_cursor === null || typeof data.next_cursor === 'string')
+  ) {
+    return { items: data.items, next_cursor: data.next_cursor };
+  }
+  throw notAnswer('a page of Designers');
+}
+
+/**
+ * Checks that what the API sent is a Designer with its Collections, so nothing else is drawn as one.
+ *
+ * @param {unknown} data
+ * @returns {Designer}
+ * @throws {ApiError} When what the API sent is not a Designer.
+ */
+export function asDesigner(data) {
+  if (isRecord(data) && isDesignerItem(data)) {
+    const { collections } = /** @type {Record<string, unknown>} */ (data);
+    if (Array.isArray(collections) && collections.every(isCollectionItem)) {
+      return { id: data.id, name: data.name, cover: data.cover, collections };
+    }
+  }
+  throw notAnswer('a Designer');
+}
+
+/** @param {string} what */
+function notAnswer(what) {
+  return new ApiError({
+    status: 200,
+    code: 'internal',
+    message: `the site answered with something that is not ${what}`,
+  });
+}

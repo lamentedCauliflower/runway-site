@@ -7,7 +7,10 @@ import { accountPage } from './pages/account.js';
 import { collectionPage } from './pages/collection.js';
 import { coming } from './pages/coming.js';
 import { confirmEmailPage } from './pages/confirm-email.js';
+import { designerPage } from './pages/designer.js';
+import { designersPage } from './pages/designers.js';
 import { feedPage } from './pages/feed.js';
+import { imagePage } from './pages/image.js';
 import { notFound } from './pages/not-found.js';
 import { resetPasswordPage } from './pages/reset-password.js';
 import { setNotice, signInPage } from './pages/sign-in.js';
@@ -26,11 +29,13 @@ addRoute('/verify-email', verifyEmailPage, { open: true });
 addRoute('/reset-password', resetPasswordPage, { open: true });
 addRoute('/confirm-email', confirmEmailPage);
 addRoute('/', feedPage);
-addRoute('/designers', coming('Designers'));
+addRoute('/designers', designersPage);
+addRoute(/^\/designers\/(\d+)$/, designerPage);
 addRoute(/^\/collections\/(\d+)$/, collectionPage);
 addRoute('/likes', coming('Likes'));
 addRoute('/boards', coming('Boards'));
 addRoute('/account', accountPage);
+addRoute(/^\/images\/(\d+)$/, imagePage);
 
 /** The sign-in address that brings the User back to where they are. */
 function signInUrl() {
