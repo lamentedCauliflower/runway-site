@@ -1,0 +1,653 @@
+/* Anybody, by Etcetera Type Co, under the SIL Open Font License (fonts/OFL.txt).
+   Its width axis runs from 50% to 150%: statements are set at the widest, look
+   numbers at the narrowest. */
+@font-face {
+  font-family: Anybody;
+  src: url(/fonts/anybody-latin.woff2) format("woff2");
+  font-display: swap;
+  font-stretch: 50% 150%;
+  font-weight: 100 900;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: Anybody;
+  src: url(/fonts/anybody-latin-ext.woff2) format("woff2");
+  font-display: swap;
+  font-stretch: 50% 150%;
+  font-weight: 100 900;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308,
+    U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* The palette is the prototype's, from Bomb Rush Cyberfunk's key art: a dull
+   teal ground, green-black ink, acid yellow for what only the User sees, and
+   red for errors alone. */
+:root {
+  --card: #6a9a9b;
+  --ink: #081513;
+  --you: #e7dd08;
+  --heat: #b63828;
+  --unexposed: #354e48;
+  --field: #dbd7c6;
+  --lit: #fdf8f0;
+  /* The line every block of words hangs from, 6% in. */
+  --axis: max(14px, 6vw);
+  --dock-h: 120px;
+  --stroke: 2px solid var(--ink);
+
+  color-scheme: light;
+  color: var(--ink);
+  background: var(--card);
+  font-family: Anybody, system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 500;
+  font-stretch: 100%;
+  line-height: 1.4;
+  -webkit-text-size-adjust: 100%;
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+body {
+  min-height: 100svh;
+  margin: 0;
+}
+
+p {
+  margin: 0;
+}
+
+main:focus {
+  outline: none;
+}
+
+/* Focus is drawn as a ring with a light halo, so it shows on ink and on teal. */
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px var(--lit);
+}
+
+/* Words for a screen reader alone. */
+.sr {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+/* Links: underlined; on hover they turn into an ink block. */
+a {
+  color: inherit;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+
+  &:hover {
+    color: var(--card);
+    background: var(--ink);
+    text-decoration: none;
+  }
+}
+
+/* ---------- controls ---------- */
+
+button {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.btn {
+  display: inline-block;
+  padding: 8px 12px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-decoration: none;
+  background: transparent;
+  border: var(--stroke);
+  border-radius: 0;
+
+  &:hover {
+    color: var(--card);
+    background: var(--ink);
+  }
+  &:disabled {
+    opacity: 0.55;
+    cursor: progress;
+  }
+  /* The one button a page wants pressed. */
+  &.go {
+    color: var(--lit);
+    background: var(--ink);
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+/* A button that reads as a link. */
+.quiet {
+  padding: 0;
+  font-weight: 700;
+  background: none;
+  border: 0;
+  text-decoration: underline dotted 2px;
+  text-underline-offset: 3px;
+
+  &:hover {
+    color: var(--card);
+    background: var(--ink);
+  }
+}
+
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block-start: 14px;
+}
+
+label {
+  display: block;
+  margin: 16px 0 5px;
+  font-weight: 700;
+}
+
+input:not([type="checkbox"]) {
+  inline-size: 100%;
+  max-inline-size: 28rem;
+  padding: 9px 11px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  background: var(--field);
+  border: var(--stroke);
+  border-radius: 0;
+}
+
+.row-in {
+  display: flex;
+  gap: 6px;
+  max-inline-size: 28rem;
+
+  input {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .btn {
+    align-self: stretch;
+  }
+}
+
+/* The words beside a field: what it is for, and how to fill it. */
+.guide {
+  display: block;
+  max-inline-size: 28rem;
+  margin-block-start: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+input[aria-invalid="true"] {
+  border-color: var(--heat);
+}
+
+/* What the page says back: plain, or on red for an error. */
+.msg {
+  max-inline-size: 34rem;
+  margin-block-start: 12px;
+  font-weight: 700;
+
+  &:empty {
+    display: none;
+  }
+}
+.err {
+  padding: 8px 12px;
+  color: var(--lit);
+  background: var(--heat);
+}
+
+.resend {
+  margin-block-start: 6px;
+
+  .acts {
+    flex-direction: column;
+    align-items: start;
+  }
+}
+
+/* ---------- words alone: the arc and what hangs under it ---------- */
+
+.curve {
+  margin: 0;
+  font: inherit;
+
+  &:focus {
+    outline: none;
+  }
+  svg {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+    max-block-size: 58svh;
+    overflow: visible;
+  }
+  text {
+    fill: var(--ink);
+    font-family: Anybody, sans-serif;
+    font-weight: 800;
+    font-stretch: 150%;
+  }
+}
+
+.door {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+  min-block-size: 100svh;
+  padding-block-end: 8svh;
+
+  .low {
+    max-inline-size: calc(32rem + var(--axis));
+    padding-inline: var(--axis);
+
+    > * + * {
+      margin-block-start: 12px;
+    }
+  }
+}
+/* With the dock showing, the words clear it. */
+main:has(~ #dock:not([hidden])) .door {
+  padding-block-end: calc(var(--dock-h) + 40px);
+}
+
+.lead {
+  font-size: 19px;
+  font-weight: 700;
+}
+.links {
+  margin-block-start: 22px;
+  font-weight: 700;
+}
+
+/* ---------- the dock ---------- */
+
+#dock {
+  position: fixed;
+  inset: auto auto 0 0;
+  z-index: 5;
+  max-inline-size: min(100%, 62rem);
+  padding: 12px 18px 12px var(--axis);
+  background: var(--card);
+  border: solid var(--ink);
+  border-width: 2px 2px 0 0;
+
+  &[hidden] {
+    display: none;
+  }
+  .line {
+    margin-block-end: 12px;
+  }
+  .line:empty {
+    display: none;
+  }
+
+  /* A message lies over the dock's top edge as a slip, so the dock keeps its height. */
+  .status {
+    position: absolute;
+    inset: auto -2px 100% 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 16px 9px var(--axis);
+    color: var(--lit);
+    font-weight: 700;
+    background: var(--ink);
+
+    &:empty {
+      display: none;
+    }
+    .btn {
+      color: var(--lit);
+      border-color: var(--lit);
+
+      &:hover {
+        color: var(--ink);
+        background: var(--lit);
+      }
+    }
+  }
+}
+
+.places {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  font-size: 15px;
+  font-weight: 800;
+
+  a {
+    padding-block: 2px;
+    text-decoration: none;
+  }
+  a[aria-current] {
+    text-decoration: underline 3px;
+    text-underline-offset: 4px;
+  }
+  /* The places only this User has, on the yellow that marks them. */
+  .yours {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    padding: 2px 10px;
+    background: var(--you);
+
+    a:hover {
+      color: var(--you);
+      background: var(--ink);
+    }
+  }
+}
+
+/* On a phone the dock runs the full width. */
+@media (max-width: 700px) {
+  #dock {
+    inset-inline-end: 0;
+    max-inline-size: none;
+    padding: 10px 12px;
+    border-width: 2px 0 0;
+  }
+  .places {
+    gap: 4px 12px;
+    font-size: 14px;
+  }
+}
+
+/* ---------- a list of Images: the Grid ---------- */
+
+:root {
+  --cap: 0px;
+}
+@media (hover: none) {
+  :root {
+    --cap: 58px;
+  }
+}
+
+.page {
+  padding-block-end: calc(var(--dock-h) + 40px);
+}
+
+.images {
+  padding: 8px 8px 0;
+}
+
+/* Every Image has its space before its bytes arrive: the JS sets its size and
+   place from the thumbnail's width and height. */
+.items.grid {
+  position: relative;
+  block-size: var(--grid-h, 0);
+
+  > * {
+    position: absolute;
+    inset: 0 auto auto 0;
+    inline-size: var(--w);
+    block-size: var(--h);
+    transform: translate(var(--x), var(--y));
+  }
+}
+
+.shot {
+  .pic {
+    display: block;
+    block-size: calc(100% - var(--cap));
+    background: var(--unexposed);
+
+    &:hover {
+      background: var(--unexposed);
+    }
+  }
+  img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+  /* The Designer and the Collection show on hover and on focus. */
+  .over {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 8px 8px 9px;
+    font-size: 13px;
+    font-weight: 600;
+    background: var(--card);
+    opacity: 0;
+    pointer-events: none;
+  }
+  &:hover .over,
+  &:focus-within .over {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .who {
+    font-size: 14px;
+    font-weight: 800;
+  }
+}
+
+/* A phone has no hover: the words sit under each photograph. */
+@media (hover: none) {
+  .shot .over {
+    block-size: var(--cap);
+    padding: 5px 0 0;
+    background: none;
+    opacity: 1;
+    pointer-events: auto;
+
+    .who {
+      overflow: hidden;
+      font-size: 13px;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .when {
+      display: none;
+    }
+  }
+}
+
+/* A photograph comes up out of the dark as it arrives. */
+img.in {
+  animation: expose 0.6s ease-out;
+}
+@keyframes expose {
+  from {
+    filter: brightness(0.12);
+  }
+}
+.broken::after {
+  content: "The photograph didn’t load";
+  display: grid;
+  place-items: center;
+  block-size: 100%;
+  padding: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+.broken img {
+  display: none;
+}
+
+/* ---------- a list of Images: loading, the end, empty and failed ---------- */
+
+.tail {
+  padding: 30px var(--axis) 0;
+
+  .end {
+    max-inline-size: 40rem;
+    font-size: 19px;
+    font-weight: 800;
+    font-stretch: 125%;
+  }
+}
+.timer {
+  font-weight: 700;
+
+  .s {
+    font-variant-numeric: tabular-nums;
+  }
+}
+.fail {
+  > .err {
+    display: inline-block;
+  }
+}
+/* An empty or failed list as large as a page of words: it runs out to the edges the list pads. */
+.empty {
+  margin-inline: calc(var(--axis) * -1);
+
+  .text,
+  .acts {
+    max-inline-size: calc(34rem + var(--axis));
+    padding-inline: calc(var(--axis) - 8px);
+  }
+  .text {
+    margin-block-start: 14px;
+    font-size: 17px;
+    font-weight: 600;
+  }
+  .curve svg {
+    max-block-size: 34svh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  img.in {
+    animation: none;
+  }
+}
+
+/* ---------- the Feed's line: its order and filters as a sentence ---------- */
+
+.sentence {
+  font-size: clamp(18px, 1.75vw, 26px);
+  font-weight: 800;
+  font-stretch: 125%;
+  line-height: 1.15;
+}
+.phrase {
+  padding: 0;
+  font: inherit;
+  background: none;
+  border: 0;
+  text-decoration: underline 2px;
+  text-underline-offset: 4px;
+
+  &:hover {
+    color: var(--card);
+    background: var(--ink);
+  }
+}
+.narrow {
+  margin-block-start: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+@media (max-width: 700px) {
+  .sentence {
+    font-size: 17px;
+  }
+}
+
+/* ---------- panels: low and to the left, like the dock ---------- */
+
+dialog.panel {
+  inset: auto auto 0 0;
+  max-inline-size: min(100vw, 34rem);
+  max-block-size: 82svh;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  color: var(--ink);
+  background: var(--card);
+  border: solid var(--ink);
+  border-width: 2px 2px 0 0;
+
+  &::backdrop {
+    background: rgb(8 21 19 / 0.32);
+  }
+  .inner {
+    padding: 20px 22px 22px var(--axis);
+  }
+  .inner > * + * {
+    margin-block-start: 14px;
+  }
+  h2 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 800;
+    font-stretch: 125%;
+    line-height: 1.1;
+  }
+  .find input {
+    inline-size: 100%;
+  }
+  .close {
+    margin-block-start: 18px;
+  }
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  .group {
+    flex-basis: 100%;
+    margin-block-start: 10px;
+    font-size: 13px;
+    font-weight: 800;
+  }
+}
+.choice {
+  padding: 7px 12px;
+  font-size: 15px;
+  font-weight: 700;
+  background: transparent;
+  border: var(--stroke);
+  border-radius: 0;
+
+  &:hover,
+  &[aria-pressed="true"] {
+    color: var(--card);
+    background: var(--ink);
+  }
+}
+@media (max-width: 700px) {
+  dialog.panel {
+    inline-size: 100vw;
+    border-width: 2px 0 0;
+  }
+}

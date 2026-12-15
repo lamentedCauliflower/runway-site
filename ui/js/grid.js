@@ -1,0 +1,117 @@
+// The Grid: a masonry of thumbnails. Each Image's space is reserved from its
+// thumbnail's width and height, so nothing moves when the bytes arrive, and
+// the photograph comes up as it arrives, as an exposure would.
+
+import { altText, lookName, seasonName } from './catalogue.js';
+import { h } from './dom.js';
+
+/** The room between thumbnails, in pixels. */
+const GAP = 8;
+/** How wide a column likes to be, in pixels. */
+const COLUMN = 236;
+
+/**
+ * One Image of the Grid.
+ *
+ * @param {import('./catalogue.js').ImageItem} image
+ */
+function shot(image) {
+  const { thumbnail } = image.renditions;
+  const { designer, season } = image.collection;
+  const picture = h('img', {
+    src: thumbnail.url,
+    width: String(thumbnail.width),
+    height: String(thumbnail.height),
+    alt: altText(image),
+    loading: 'lazy',
+    decoding: 'async',
+  });
+  const pic = h('a', { class: 'pic', href: `/images/${image.id}` }, [picture]);
+  // The photograph comes up out of the dark once, as it arrives.
+  picture.addEventListener('load', () => {
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) picture.classList.add('in');
+  });
+  picture.addEventListener('animationend', () => picture.classList.remove('in'));
+  picture.addEventListener('error', () => pic.classList.add('broken'));
+
+  return h('article', { class: 'shot', 'data-id': String(image.id) }, [
+    pic,
+    h('div', { class: 'over' }, [
+      h('p', { class: 'who' }, [h('a', { href: `/designers/${designer.id}` }, [designer.name])]),
+      h('p', { class: 'when' }, [
+        h('a', { href: `/collections/${image.collection.id}` }, [seasonName(season)]),
+        ` · ${lookName(image)}`,
+      ]),
+    ]),
+  ]);
+}
+
+/** A Grid that is not yet in the page: add Images to it, and put `node` on the page. */
+export function createGrid() {
+  const node = h('div', { class: 'items grid' });
+  /** @type {{ node: HTMLElement, ratio: number }[]} */
+  const placed = [];
+  let width = 0;
+  let columnWidth = 0;
+  /** The height of each column so far. @type {number[]} */
+  let heights = [];
+
+  /**
+   * Lays out the items from `from` on, in the shortest column each.
+   *
+   * @param {number} from
+   */
+  function place(from) {
+    const cap = Number.parseFloat(getComputedStyle(node).getPropertyValue('--cap')) || 0;
+    for (const item of placed.slice(from)) {
+      const height = columnWidth * item.ratio + cap;
+      const column = heights.indexOf(Math.min(...heights));
+      const { style } = item.node;
+      style.setProperty('--w', `${columnWidth}px`);
+      style.setProperty('--h', `${height}px`);
+      style.setProperty('--x', `${column * (columnWidth + GAP)}px`);
+      style.setProperty('--y', `${heights[column]}px`);
+      heights[column] += height + GAP;
+    }
+    node.style.setProperty('--grid-h', `${Math.max(0, ...heights) - GAP}px`);
+  }
+
+  /** Lays everything out again for the room there is now. */
+  function relayout() {
+    if (!node.clientWidth) return;
+    width = node.clientWidth;
+    const columns = Math.max(2, Math.round((width + GAP) / (COLUMN + GAP)));
+    columnWidth = (width - GAP * (columns - 1)) / columns;
+    heights = Array(columns).fill(0);
+    place(0);
+  }
+
+  new ResizeObserver(() => {
+    if (node.clientWidth !== width) relayout();
+  }).observe(node);
+
+  return {
+    node,
+    /** @param {import('./catalogue.js').ImageItem[]} images */
+    add(images) {
+      const nodes = images.map(shot);
+      const from = placed.length;
+      placed.push(
+        ...nodes.map((n, i) => {
+          const { width: w, height: ht } = images[i].renditions.thumbnail;
+          return { node: n, ratio: ht / w };
+        }),
+      );
+      node.append(...nodes);
+      if (width) place(from);
+      else relayout();
+    },
+    /** Takes every Image out. */
+    clear() {
+      placed.length = 0;
+      heights = heights.map(() => 0);
+      node.replaceChildren();
+      node.style.setProperty('--grid-h', '0px');
+    },
+  };
+}
