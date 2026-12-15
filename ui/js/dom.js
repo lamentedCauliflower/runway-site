@@ -6,7 +6,8 @@
 
 /**
  * Makes an element. Attributes are set through the DOM API: `true` sets a
- * boolean attribute, and `false`, `null` and `undefined` leave it off.
+ * boolean attribute, and `false`, `null`, `undefined` and an empty string leave it
+ * off, except `alt`: an empty `alt` says that a picture is decoration.
  *
  * @template {keyof HTMLElementTagNameMap} K
  * @param {K} tag
@@ -18,7 +19,7 @@ export function h(tag, attributes = {}, children = []) {
   const element = document.createElement(tag);
   for (const [name, value] of Object.entries(attributes)) {
     if (value === true) element.setAttribute(name, '');
-    else if (value) element.setAttribute(name, value);
+    else if (value || (name === 'alt' && value === '')) element.setAttribute(name, value);
   }
   element.append(
     ...children.filter((child) => child !== null && child !== undefined && child !== false),

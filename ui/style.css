@@ -401,6 +401,10 @@ main:has(~ #dock:not([hidden])) .door {
     padding-block: 2px;
     text-decoration: none;
   }
+  /* Sign out is a button that reads as a link, as tall as its neighbours. */
+  .quiet {
+    padding-block: 2px;
+  }
   a[aria-current] {
     text-decoration: underline 3px;
     text-underline-offset: 4px;
@@ -431,6 +435,11 @@ main:has(~ #dock:not([hidden])) .door {
   .places {
     gap: 4px 12px;
     font-size: 14px;
+
+    a,
+    .quiet {
+      padding-block: 3px;
+    }
   }
 }
 
@@ -446,7 +455,9 @@ main:has(~ #dock:not([hidden])) .door {
 }
 
 .page.feed,
-.page.likes {
+.page.likes,
+.page.designers,
+.page.designer {
   padding-block-end: calc(var(--dock-h) + 40px);
 }
 
@@ -973,6 +984,7 @@ h2 {
   font-weight: 800;
 
   a {
+    min-block-size: 24px;
     text-decoration: none;
   }
   a[aria-current] {
@@ -1078,6 +1090,11 @@ dialog.panel {
   }
   .close {
     margin-block-start: 18px;
+
+    /* A target a finger can hit: 24 px tall at least. */
+    .quiet {
+      padding-block: 3px;
+    }
   }
   .acts {
     margin-block-start: 18px;
