@@ -957,6 +957,38 @@ h2 {
   }
 }
 
+/* ---------- the Feed's line: its order and filters as a sentence ---------- */
+
+.sentence {
+  font-size: clamp(18px, 1.75vw, 26px);
+  font-weight: 800;
+  font-stretch: 125%;
+  line-height: 1.15;
+}
+.phrase {
+  padding: 0;
+  font: inherit;
+  background: none;
+  border: 0;
+  text-decoration: underline 2px;
+  text-underline-offset: 4px;
+
+  &:hover {
+    color: var(--card);
+    background: var(--ink);
+  }
+}
+.narrow {
+  margin-block-start: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+@media (max-width: 700px) {
+  .sentence {
+    font-size: 17px;
+  }
+}
+
 /* ---------- a panel, low and to the left like the dock ---------- */
 
 dialog.panel {
@@ -981,8 +1013,50 @@ dialog.panel {
       margin-block-start: 14px;
     }
   }
+  h2 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 800;
+    font-stretch: 125%;
+    line-height: 1.1;
+  }
+  .find input {
+    inline-size: 100%;
+  }
+  .close {
+    margin-block-start: 18px;
+  }
   .acts {
     margin-block-start: 18px;
+  }
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  .group {
+    flex-basis: 100%;
+    margin-block-start: 10px;
+    font-size: 13px;
+    font-weight: 800;
+  }
+}
+.choice {
+  padding: 7px 12px;
+  font-size: 15px;
+  font-weight: 700;
+  background: transparent;
+  border: var(--stroke);
+  border-radius: 0;
+
+  &:hover,
+  &[aria-pressed="true"] {
+    color: var(--card);
+    background: var(--ink);
   }
 }
 

@@ -108,14 +108,14 @@ async function draw() {
   main.replaceChildren(page.node);
   document.title = `${page.title} · ${SITE}`;
   hush();
-  setLine(page.line ?? null);
   showDock(currentUser()?.display_name ?? null);
+  setLine(page.line ?? null);
   markPlace(url.pathname);
   scrollTo(0, 0);
-  if (moved)
-    /** @type {HTMLElement} */ (page.node.querySelector('h1') ?? main).focus({
-      preventScroll: true,
-    });
+  if (moved) {
+    const target = page.focus?.() ?? page.node.querySelector('h1') ?? main;
+    /** @type {HTMLElement} */ (target).focus({ preventScroll: true });
+  }
 }
 
 /** Draws the page for the address. Whatever goes wrong shows as the page's failure. */

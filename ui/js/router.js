@@ -7,6 +7,7 @@
  * @property {string} title
  * @property {HTMLElement} node
  * @property {Node} [line] What the page puts in the dock above the places.
+ * @property {() => HTMLElement | null | undefined} [focus] What takes the focus when the page opens, instead of its heading.
  * @property {() => void} [dispose] Lets go of the page's listeners and observers, once the page is replaced or was never shown.
  */
 
