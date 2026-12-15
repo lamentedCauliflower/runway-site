@@ -2,7 +2,7 @@
 // timer's count, the photographs coming up, and the dock, on every page.
 
 import { expect, test } from '@playwright/test';
-import { newUser, pagesOfTheSite, signedIn, visitorPages } from './support.js';
+import { drawn, newUser, pagesOfTheSite, signedIn, visitorPages } from './support.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
 
@@ -51,9 +51,10 @@ test.describe('reduced motion', () => {
     // With it, nothing animates on any page.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     expect(await stack.evaluate((n) => getComputedStyle(n).animationName)).toBe('none');
-    for (const { name, path } of await pagesOfTheSite(page)) {
+    for (const entry of await pagesOfTheSite(page)) {
+      const { name, path } = entry;
       await page.goto(path);
-      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+      await drawn(page, entry);
       expect(await moving(page), `${name} (${path})`).toEqual([]);
       expect(
         await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior),
@@ -75,19 +76,79 @@ test.describe('reduced motion', () => {
     }
   });
 
-  test('photographs coming in do not fade up, and the dock does not move', async ({
+  /**
+   * Holds every image request until `release()`, and notes any photograph that
+   * is given the class `in`, by which the page fades it up.
+   *
+   * @param {Page} page
+   */
+  async function holdImages(page) {
+    await page.addInitScript(() => {
+      Object.assign(window, { faded: false });
+      new MutationObserver((changes) => {
+        for (const { target } of changes) {
+          if (target instanceof HTMLImageElement && target.classList.contains('in')) {
+            Object.assign(window, { faded: true });
+          }
+        }
+      }).observe(document, { attributes: true, attributeFilter: ['class'], subtree: true });
+    });
+    /** @type {() => void} */
+    let release = () => {};
+    const gate = new Promise((resolve) => {
+      release = () => resolve(undefined);
+    });
+    await page.route('**/*', async (route) => {
+      if (route.request().resourceType() !== 'image') return route.fallback();
+      await gate;
+      return route.continue();
+    });
+    return release;
+  }
+
+  /** A photograph of the Grid has arrived. @param {Page} page */
+  async function arrived(page) {
+    await expect
+      .poll(() =>
+        page.locator('.shot img').evaluateAll((nodes) =>
+          nodes.some((n) => {
+            const img = /** @type {HTMLImageElement} */ (n);
+            return img.complete && img.naturalWidth > 0;
+          }),
+        ),
+      )
+      .toBe(true);
+    // The load handler has run.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+  }
+
+  test('photographs coming in fade up', async ({ page, request }) => {
+    await signedIn(page, await newUser(request));
+
+    // Without the preference, the photographs that arrive come up.
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const release = await holdImages(page);
+    await page.goto('/');
+    await expect(page.locator('.shot img').first()).toBeAttached();
+    release();
+    await expect.poll(() => page.evaluate(() => Reflect.get(window, 'faded'))).toBe(true);
+  });
+
+  test('photographs coming in do not fade up under reduced motion, and the dock does not move', async ({
     page,
     request,
   }) => {
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await signedIn(page, await newUser(request));
-    await expect(page.locator('.shot img').first()).toBeVisible();
-    // Where the page animates a photograph in, it does so by a class `in`.
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    const animations = await page
-      .locator('img.in')
-      .evaluateAll((nodes) => nodes.map((n) => getComputedStyle(n).animationName));
-    for (const name of animations) expect(name).toBe('none');
+    const release = await holdImages(page);
+    await page.goto('/');
+    // The requests are held, and the photographs are in the page.
+    await expect(page.locator('.shot img').first()).toBeAttached();
+    release();
+    await arrived(page);
+    expect(await page.evaluate(() => Reflect.get(window, 'faded'))).toBe(false);
+    expect(await page.locator('img.in').count()).toBe(0);
     expect(
       await page.locator('#dock, #dock *').evaluateAll(
         (nodes) =>
@@ -123,8 +184,8 @@ test.describe('reduced motion', () => {
     await expect(page.locator('.shot').first()).toBeVisible();
 
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.goto('/?order=newest');
     await page.reload();
-    await expect(page.locator('.timer .s').first()).toHaveText(/^\d+\.\d s$/);
+    // The count ticks in tenths: a reading past the first second, not the initial 0.0.
+    await expect(page.locator('.timer .s').first()).toHaveText(/^[1-9]\.\d s$/);
   });
 });

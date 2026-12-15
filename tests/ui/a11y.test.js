@@ -4,7 +4,7 @@
 // Images.
 
 import { expect, test } from '@playwright/test';
-import { newUser, pagesOfTheSite, signedIn, visitorPages } from './support.js';
+import { drawn, newUser, pagesOfTheSite, signedIn, visitorPages } from './support.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
 
@@ -101,11 +101,12 @@ test.describe('accessibility, WCAG 2.2 AA', () => {
     request,
   }) => {
     await signedIn(page, await newUser(request));
-    for (const { name, path, here } of await pagesOfTheSite(page)) {
+    for (const entry of await pagesOfTheSite(page)) {
+      const { name, path, here } = entry;
       await page.goto(path);
       await expect(page.locator('#page > *').first()).toBeVisible();
-      // Let the page settle: its h1, or the failure, is drawn.
-      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+      // Let the page settle: its h1 and its list's first items are drawn.
+      await drawn(page, entry);
       const found = await structure(page);
       const where = `${name} (${path})`;
       expect(found.lang, where).toBe('en');
@@ -236,11 +237,11 @@ test.describe('accessibility, WCAG 2.2 AA', () => {
     test.setTimeout(120_000);
     await signedIn(page, await newUser(request));
     const pattern = /^.+, .+, Look \d+$/;
-    for (const { name, path, images } of await pagesOfTheSite(page)) {
+    for (const entry of await pagesOfTheSite(page)) {
+      const { name, path, images } = entry;
       await page.goto(path);
-      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-      // The list has loaded: no loading timer, and its Images are drawn.
-      await expect(page.locator('.timer')).toHaveCount(0, { timeout: 30_000 });
+      // The list has loaded: its items are drawn and no loading timer is left.
+      await drawn(page, entry);
       if (images) {
         await expect(page.locator('img[alt]:not([alt=""])').first()).toBeVisible({
           timeout: 30_000,
@@ -254,6 +255,7 @@ test.describe('accessibility, WCAG 2.2 AA', () => {
     }
     await page.goto('/');
     await page.getByRole('button', { name: 'One at a time' }).click();
+    await expect(page.locator('.frame img[alt]:not([alt=""])').first()).toBeVisible();
     const alts = await page
       .locator('.frame img[alt]:not([alt=""])')
       .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('alt') ?? ''));
@@ -297,10 +299,10 @@ test.describe('accessibility, WCAG 2.2 AA', () => {
 
     // And the text that is really drawn: against the nearest ground behind it.
     await signedIn(page, await newUser(request));
-    for (const { name, path } of await pagesOfTheSite(page)) {
+    for (const entry of await pagesOfTheSite(page)) {
+      const { name, path } = entry;
       await page.goto(path);
-      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-      await expect(page.locator('.timer')).toHaveCount(0);
+      await drawn(page, entry);
       const low = await page.evaluate(() => {
         const parse = (/** @type {string} */ c) => (c.match(/[\d.]+/g) ?? []).map(Number);
         const lum = (/** @type {number[]} */ [r, g, b]) => {
@@ -364,9 +366,10 @@ test.describe('accessibility, WCAG 2.2 AA', () => {
 
   test('every control is a target of at least 24 × 24 px', async ({ page, request }) => {
     await signedIn(page, await newUser(request));
-    for (const { name, path } of await pagesOfTheSite(page)) {
+    for (const entry of await pagesOfTheSite(page)) {
+      const { name, path } = entry;
       await page.goto(path);
-      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+      await drawn(page, entry);
       const small = await page.evaluate(() => {
         /** @type {string[]} */
         const found = [];

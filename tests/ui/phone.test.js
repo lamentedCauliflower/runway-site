@@ -3,7 +3,7 @@
 // `phone` project in `playwright.config.js` runs this file alone.
 
 import { expect, test } from '@playwright/test';
-import { newUser, pagesOfTheSite, signedIn, visitorPages } from './support.js';
+import { drawn, newUser, pagesOfTheSite, signedIn, visitorPages } from './support.js';
 
 /** @typedef {import('@playwright/test').Page} Page */
 
@@ -90,10 +90,10 @@ test.describe('on a phone, 360 px wide, by touch', () => {
 
   test('every page of a User fits, with its controls to hand', async ({ page, request }) => {
     await signedIn(page, await newUser(request));
-    for (const { name, path } of await pagesOfTheSite(page)) {
+    for (const entry of await pagesOfTheSite(page)) {
+      const { name, path } = entry;
       await page.goto(path);
-      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-      await expect(page.locator('.timer')).toHaveCount(0);
+      await drawn(page, entry);
       await expectFits(page, name);
       await expectTargets(page, name);
       await expectDockClear(page, name);

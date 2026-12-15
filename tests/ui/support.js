@@ -182,13 +182,14 @@ export async function linkFromMail(request, email, path) {
  * Saved to it, and Likes the Image, so every list has something in it.
  * `images` says whether the page shows Images with alt text of their own (the
  * Designers index's rows, a Designer's Collection rows and My Boards' covers
- * are decorative).
+ * are decorative). `ready` selects what the page draws once its list has
+ * loaded, for `drawn`.
  *
  * The addresses that differ only by their `#token` are never next to each
  * other, so a `goto` is always a new page.
  *
  * @param {import('@playwright/test').Page} page
- * @returns {Promise<{ name: string, path: string, here: string | null, images: boolean }[]>}
+ * @returns {Promise<{ name: string, path: string, here: string | null, images: boolean, ready?: string }[]>}
  */
 export async function pagesOfTheSite(page) {
   const feed = await (
@@ -201,20 +202,51 @@ export async function pagesOfTheSite(page) {
   expect((await page.request.put(`/api/boards/${board.id}/saves/${image.id}`)).status()).toBe(204);
   expect((await page.request.put(`/api/images/${image.id}/like`)).status()).toBeLessThan(300);
   return [
-    { name: 'the Feed', path: '/', here: '/', images: true },
-    { name: 'the Feed, newest first', path: '/?order=newest', here: '/', images: true },
-    { name: 'the Designers', path: '/designers', here: '/designers', images: false },
+    { name: 'the Feed', path: '/', here: '/', images: true, ready: '.shot img' },
+    {
+      name: 'the Feed, newest first',
+      path: '/?order=newest',
+      here: '/',
+      images: true,
+      ready: '.shot img',
+    },
+    {
+      name: 'the Designers',
+      path: '/designers',
+      here: '/designers',
+      images: false,
+      ready: '.rows .row',
+    },
     {
       name: 'a Designer',
       path: `/designers/${image.collection.designer.id}`,
       here: '/designers',
       images: true,
+      ready: '.collections .row',
     },
-    { name: 'a Collection', path: `/collections/${image.collection.id}`, here: null, images: true },
-    { name: 'an Image', path: `/images/${image.id}`, here: null, images: true },
-    { name: 'my Likes', path: '/likes', here: '/likes', images: true },
-    { name: 'my Boards', path: '/boards', here: '/boards', images: false },
-    { name: 'a Board', path: `/boards/${board.id}`, here: '/boards', images: true },
+    {
+      name: 'a Collection',
+      path: `/collections/${image.collection.id}`,
+      here: null,
+      images: true,
+      ready: '.shot img',
+    },
+    {
+      name: 'an Image',
+      path: `/images/${image.id}`,
+      here: null,
+      images: true,
+      ready: '.frame img',
+    },
+    { name: 'my Likes', path: '/likes', here: '/likes', images: true, ready: '.shot img' },
+    { name: 'my Boards', path: '/boards', here: '/boards', images: false, ready: '.tile' },
+    {
+      name: 'a Board',
+      path: `/boards/${board.id}`,
+      here: '/boards',
+      images: true,
+      ready: '.shot img',
+    },
     {
       name: 'a link to confirm an address that is not valid',
       path: '/confirm-email#token=nonsense',
@@ -230,6 +262,20 @@ export async function pagesOfTheSite(page) {
     },
     { name: 'a page that is not there', path: '/nowhere', here: null, images: false },
   ];
+}
+
+/**
+ * Waits until a page of `pagesOfTheSite` is drawn: its h1, the first items of
+ * its list (`ready`) and no loading timer left. A walk that inspects a page
+ * calls this first, so it never inspects the shell of a list.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {{ ready?: string }} entry
+ */
+export async function drawn(page, { ready }) {
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+  if (ready) await expect(page.locator(ready).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.timer')).toHaveCount(0, { timeout: 30_000 });
 }
 
 /**
