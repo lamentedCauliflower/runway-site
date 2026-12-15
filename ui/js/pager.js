@@ -19,12 +19,21 @@ import { asApiError } from './api.js';
  * @param {(cursor: string | undefined) => Promise<{ items: T[], next_cursor: string | null }>} options.load
  * @param {(items: T[], first: boolean) => void} options.onPage
  * @param {(state: PagerState) => void} options.onState
+ * @param {{ count: number, cursor: string | undefined, ended: boolean }} [options.resume] Where an earlier pager stopped, so this one goes on from there: what came is the caller's to draw again.
  */
-export function createPager({ load, onPage, onState }) {
+export function createPager({ load, onPage, onState, resume }) {
   /** @type {PagerState} */
   const fresh = { status: 'idle', error: null, count: 0, cursor: undefined };
-  let state = fresh;
-  let pages = 0;
+  /** @type {PagerState} */
+  let state = resume
+    ? {
+        status: resume.ended ? 'ended' : 'idle',
+        error: null,
+        count: resume.count,
+        cursor: resume.cursor,
+      }
+    : fresh;
+  let pages = resume ? 1 : 0;
   // Each restart is a new run: a page that comes back for an older one is dropped.
   let run = 0;
 
@@ -70,5 +79,10 @@ export function createPager({ load, onPage, onState }) {
     return more();
   }
 
-  return { more, retry, restart };
+  /** Where the list stands, for a pager that goes on from it: a page still on its way is not counted, and is asked for again. */
+  function resumeFrom() {
+    return { count: state.count, cursor: state.cursor, ended: state.status === 'ended' };
+  }
+
+  return { more, retry, restart, resumeFrom, state: () => state };
 }

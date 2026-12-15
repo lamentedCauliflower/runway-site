@@ -24,7 +24,7 @@ const PARAMETERS = [
  * @param {import('../router.js').Context} context
  * @returns {import('../router.js').Page}
  */
-export function feedPage({ url }) {
+export function feedPage({ url, restored }) {
   // The order and the filters go with every page; one that is not set stays out.
   const query = Object.fromEntries(
     PARAMETERS.map((name) => [name, url.searchParams.get(name)]).filter(([, value]) => value),
@@ -39,6 +39,7 @@ export function feedPage({ url }) {
     },
     end: 'That’s every Image that fits.',
     badLink: { href: '/', text: 'Open the Feed without it' },
+    restored,
   });
 
   return {
@@ -49,5 +50,8 @@ export function feedPage({ url }) {
     ]),
     line: list.line,
     dispose: list.dispose,
+    save: list.save,
+    attached: list.attached,
+    restoreFocus: list.restoreFocus,
   };
 }

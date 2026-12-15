@@ -12,7 +12,18 @@ import { resetPasswordPage } from './pages/reset-password.js';
 import { setNotice, signInPage } from './pages/sign-in.js';
 import { signUpPage } from './pages/sign-up.js';
 import { verifyEmailPage } from './pages/verify-email.js';
-import { addRoute, isOpen, navigate, resolve, safeNext, start } from './router.js';
+import {
+  addRoute,
+  forgetPages,
+  isOpen,
+  keepWith,
+  navigate,
+  pageShown,
+  resolve,
+  restoredPage,
+  safeNext,
+  start,
+} from './router.js';
 import { currentUser, refreshSession, setUser, signOut } from './session.js';
 import { failure, SITE } from './words.js';
 
@@ -41,6 +52,7 @@ function signInUrl() {
  */
 function sendToSignIn(ended) {
   setUser(null);
+  forgetPages();
   if (ended) setNotice('Your session ended. Sign in again.');
   navigate(signInUrl(), { replace: true });
 }
@@ -52,7 +64,10 @@ setUnauthorizedHandler(() => {
 // `signOut` never throws: the User is signed out here whichever way it went.
 onSignOut(() => {
   signOut()
-    .then(() => navigate('/sign-in'))
+    .then(() => {
+      forgetPages();
+      navigate('/sign-in');
+    })
     .catch((error) => {
       console.error(error);
       showFailure(error);
@@ -63,6 +78,7 @@ let latest = 0;
 let first = true;
 /** The page on screen, which lets go of its listeners and observers when another replaces it. @type {import("./router.js").Page | undefined} */
 let shown;
+keepWith(() => shown?.save?.());
 
 /** Puts a failure on the page in place of whatever is there, which is let go of. @param {unknown} error */
 function showFailure(error) {
@@ -78,6 +94,8 @@ async function draw() {
   const moved = !first;
   first = false;
 
+  // What Back or Forward brings back of this history entry, if it was kept.
+  const restored = restoredPage();
   /** @type {import('./router.js').Page} */
   let page;
   const was = currentUser() !== null;
@@ -89,7 +107,9 @@ async function draw() {
       return navigate(safeNext(url.searchParams.get('next')), { replace: true });
     }
     const found = resolve(url.pathname);
-    page = found ? await found.route.page({ url, match: found.match }) : notFound();
+    page = found
+      ? await found.route.page({ url, match: found.match, restored: restored?.state })
+      : notFound();
   } catch (error) {
     if (mine !== latest) return;
     page = failure(asApiError(error), render);
@@ -104,8 +124,10 @@ async function draw() {
   setLine(page.line ?? null);
   showDock(currentUser()?.display_name ?? null);
   markPlace(url.pathname);
-  scrollTo(0, 0);
-  if (moved)
+  pageShown();
+  page.attached?.();
+  scrollTo(0, restored?.y ?? 0);
+  if (moved && !(restored && page.restoreFocus?.()))
     /** @type {HTMLElement} */ (page.node.querySelector('h1') ?? main).focus({
       preventScroll: true,
     });
