@@ -1,6 +1,6 @@
 // The Feed's order and filters: read as a sentence in the dock, each phrase
-// opening its choices, and kept in the address. The real stack answers; where
-// it cannot (a filter it would not refuse yet) the test answers for it.
+// opening its choices, and kept in the address. The real stack answers every
+// request, including the 400 for a wrong order or filter.
 
 import { expect, test } from '@playwright/test';
 import { newUser, signedIn } from './support.js';
@@ -248,12 +248,6 @@ test.describe('the Feed’s order and filters', () => {
   });
 
   test('a wrong filter says the link is wrong and offers the Feed without it', async ({ page }) => {
-    await page.route(/\/api\/images\?.*kind=nope/, (route) =>
-      route.fulfill({
-        status: 400,
-        json: { error: { code: 'invalid_filter', message: 'invalid_filter' } },
-      }),
-    );
     await page.goto('/?kind=nope');
     await expect(page.getByText('This link is wrong')).toBeVisible();
     // The line still reads, and can change the filter.
