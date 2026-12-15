@@ -100,7 +100,8 @@ export async function openSave(id, opener) {
       if (failed) saved.say(failed, true);
       else made.say(`Made ${board.name}, and Saved to it.`);
     },
-    () => {
+    (refusal) => {
+      if (refusal.code !== 'board_name_taken' && refusal.code !== 'invalid_name') return;
       named.input.setAttribute('aria-invalid', 'true');
       named.input.focus();
     },

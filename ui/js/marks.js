@@ -63,7 +63,11 @@ export function seen(images, since = Number.POSITIVE_INFINITY) {
   for (const image of images) {
     known.set(image.id, image);
     seenSaves(image, since);
-    if (image.board_ids.length) myBoards().catch(() => {});
+    if (image.board_ids.length) {
+      myBoards().catch((error) => {
+        console.error('the Boards an Image is on could not be named', error);
+      });
+    }
     if ((touched.get(image.id) ?? Number.NEGATIVE_INFINITY) >= since) continue;
     const mark = marks.get(image.id);
     if (!mark || mark.calls === 0) {

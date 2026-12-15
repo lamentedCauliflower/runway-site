@@ -2,7 +2,7 @@
 // first. The list is kept until a Save changes what it would say; the names are
 // kept for good, so a message can name a Board without asking again.
 
-import { api, isRecord } from './api.js';
+import { ApiError, api, isRecord } from './api.js';
 
 const EVENT = 'runway:boards';
 
@@ -19,16 +19,38 @@ let cache = null;
 
 /**
  * @param {unknown} data
+ * @returns {data is Board}
+ */
+function isBoard(data) {
+  return isRecord(data) && typeof data.id === 'number' && typeof data.name === 'string';
+}
+
+/**
+ * @param {string} what
+ * @returns {ApiError}
+ */
+function notBoards(what) {
+  return new ApiError({
+    status: 200,
+    code: 'internal',
+    message: `the site answered with something that is not ${what}`,
+  });
+}
+
+/**
+ * Checks what `GET /api/boards` answered: every item must be a Board, or the
+ * whole list is refused.
+ *
+ * @param {unknown} data
  * @returns {Board[]}
+ * @throws {ApiError} When it is not.
  */
 function asBoards(data) {
   const items = isRecord(data) ? data.items : undefined;
-  if (!Array.isArray(items)) throw new Error('the site answered with something that is not Boards');
-  return items.flatMap((item) =>
-    isRecord(item) && typeof item.id === 'number' && typeof item.name === 'string'
-      ? [{ id: item.id, name: item.name }]
-      : [],
-  );
+  if (Array.isArray(items) && items.every(isBoard)) {
+    return items.map(({ id, name }) => ({ id, name }));
+  }
+  throw notBoards('Boards');
 }
 
 /** @returns {Promise<Board[]>} */
@@ -96,10 +118,9 @@ export function onBoardNames(run, signal) {
  *
  * @param {unknown} data
  * @returns {Board}
+ * @throws {ApiError} When it is not.
  */
 export function asBoard(data) {
-  if (isRecord(data) && typeof data.id === 'number' && typeof data.name === 'string') {
-    return { id: data.id, name: data.name };
-  }
-  throw new Error('the site answered with something that is not a Board');
+  if (isBoard(data)) return { id: data.id, name: data.name };
+  throw notBoards('a Board');
 }

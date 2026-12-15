@@ -186,6 +186,39 @@ test.describe('Save', () => {
     expect(await boardNames(page)).toEqual([]);
   });
 
+  test('a new Board that fails for another reason says so and does not blame the name', async ({
+    page,
+  }) => {
+    await page.route('**/api/boards', (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'it broke' } } })
+        : route.continue(),
+    );
+    const shot = page.locator('.shot').first();
+    await pressSave(shot);
+    const field = panel(page).getByLabel('A new Board');
+    await field.fill('Tailoring');
+    await panel(page).getByRole('button', { name: 'Make it and Save' }).click();
+
+    await expect(panel(page)).toContainText('Something went wrong on the site.');
+    await expect(field).not.toHaveAttribute('aria-invalid');
+    await expect(field).toHaveValue('Tailoring');
+  });
+
+  test('a Boards list with a malformed Board is refused whole, not drawn in part', async ({
+    page,
+  }) => {
+    await page.route('**/api/boards', (route) =>
+      route.request().method() === 'GET'
+        ? route.fulfill({ json: { items: [{ id: 1, name: 'Tailoring' }, { id: 'x' }] } })
+        : route.continue(),
+    );
+    const shot = page.locator('.shot').first();
+    await pressSave(shot);
+    await expect(panel(page).locator('.err')).toContainText('Something went wrong on the site.');
+    await expect(board(page, 'Tailoring')).toHaveCount(0);
+  });
+
   test('a failed Save is rolled back, in the panel and the dock', async ({ page }) => {
     await makeBoards(page, ['Tailoring']);
     await page.route('**/api/boards/*/saves/*', (route) =>
