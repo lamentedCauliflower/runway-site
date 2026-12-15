@@ -15,6 +15,8 @@ const EVENT = 'runway:mark';
 const marks = new Map();
 /** The Images the site has shown, which the failure message names. @type {Map<number, import('./catalogue.js').ImageItem>} */
 const known = new Map();
+/** When the User last changed each Image, so an answer the API began before that does not undo it. @type {Map<number, number>} */
+const touched = new Map();
 /** The call each Image is waiting on, so its calls go in the order the User made them. @type {Map<number, Promise<void>>} */
 const queue = new Map();
 
@@ -32,13 +34,16 @@ function announce(id, liked) {
 /**
  * Takes in Images as the API sent them. What the API says is true again, so it
  * replaces what was remembered, except for an Image whose call is on its way:
- * the User's own change stands until that call is answered.
+ * the User's own change stands until that call is answered. Nor does an answer
+ * the API began to give before the User's last change replace that change.
  *
  * @param {import('./catalogue.js').ImageItem[]} images
+ * @param {number} [since] When the request that brought them was sent, by `performance.now()`.
  */
-export function seen(images) {
+export function seen(images, since = Number.POSITIVE_INFINITY) {
   for (const image of images) {
     known.set(image.id, image);
+    if ((touched.get(image.id) ?? Number.NEGATIVE_INFINITY) >= since) continue;
     const mark = marks.get(image.id);
     if (!mark || mark.calls === 0) {
       marks.set(image.id, { liked: image.liked, calls: 0, confirmed: image.liked });
@@ -75,6 +80,7 @@ export function toggleLike(id) {
   const was = isLiked(image);
   const now = !was;
   const mark = marks.get(id) ?? { liked: was, calls: 0, confirmed: was };
+  touched.set(id, performance.now());
   marks.set(id, { ...mark, liked: now, calls: mark.calls + 1 });
   announce(id, now);
 
@@ -136,7 +142,7 @@ function paintButton(button, liked) {
  * Makes the Like buttons under `root` work, and keeps them and the Liked
  * marks as the store says, until `signal` aborts.
  *
- * @param {HTMLElement} root An element whose children carry `data-id`.
+ * @param {HTMLElement} root An element whose children carry `data-id`, or that carries it itself.
  * @param {AbortSignal} signal
  */
 export function bindLikes(root, signal) {
@@ -150,7 +156,10 @@ export function bindLikes(root, signal) {
     { signal },
   );
   onMark(({ id, liked }) => {
-    for (const item of root.querySelectorAll(`[data-id="${id}"]`)) {
+    const selector = `[data-id="${id}"]`;
+    const items = [...root.querySelectorAll(selector)];
+    if (root.matches(selector)) items.push(root);
+    for (const item of items) {
       for (const button of item.querySelectorAll('[data-like]')) paintButton(button, liked);
       for (const mark of item.querySelectorAll('.marks')) mark.textContent = liked ? 'Liked' : '';
     }

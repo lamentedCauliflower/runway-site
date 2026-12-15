@@ -331,10 +331,10 @@ test.describe('Like on an Image’s page', () => {
     );
 
     await page.goto('/likes');
-    const there = page.locator(`[data-id="${image.id}"] .like`);
-    await expect(there).toHaveAttribute('aria-pressed', 'true');
-    await there.click();
-    await expect(there).toHaveCount(0);
+    const item = page.locator(`.shot[data-id="${image.id}"]`);
+    await expect(item.locator('.like')).toHaveAttribute('aria-pressed', 'true');
+    await pressLike(item);
+    await expect(item).toHaveCount(0);
 
     await page.goBack();
     await expect(page).toHaveURL(`/images/${image.id}`);
@@ -349,9 +349,9 @@ test.describe('Like on an Image’s page', () => {
     const [image] = await feed(page);
     await page.goto(`/images/${image.id}`);
     const big = page.locator('.frame.big .like');
-    const below = page.locator(`.images [data-id="${image.id}"] .like`).first();
+    const below = page.locator(`.images .shot[data-id="${image.id}"]`);
     await expect(below).toBeVisible();
-    await below.click();
+    await pressLike(below);
     await expect(big).toHaveAttribute('aria-pressed', 'true');
     await expect.poll(() => likedIds(page)).toEqual([image.id]);
   });

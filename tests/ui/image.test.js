@@ -269,7 +269,7 @@ test.describe('an Image’s page', () => {
     );
   });
 
-  test('Tab goes through the Image, its Designer, its Collection and the show, with a visible focus', async ({
+  test('Tab goes through the Image, its Designer, its Collection, its Like and the show, with a visible focus', async ({
     page,
   }) => {
     const { image, show } = await inAShow(page);
@@ -285,6 +285,9 @@ test.describe('an Image’s page', () => {
     await expect(big.locator('.who a')).toHaveCSS('outline-style', 'solid');
     await page.keyboard.press('Tab');
     await expect(big.locator('.when a')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(big.locator('.like')).toBeFocused();
+    await expect(big.locator('.like')).toHaveCSS('outline-style', 'solid');
     await page.keyboard.press('Tab');
     await expect(page.locator('.show-head a')).toBeFocused();
     await page.keyboard.press('Tab');

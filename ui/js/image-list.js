@@ -126,10 +126,14 @@ export function imageList({ load, empty, end, badLink, current, onlyLiked = fals
   }
 
   const pager = createPager({
-    load,
+    load: async (cursor) => {
+      const sent = performance.now();
+      const page = await load(cursor);
+      seen(page.items, sent);
+      return page;
+    },
     onPage(items) {
       if (gone) return;
-      seen(items);
       // An Image that is un-Liked while its page was on the way never comes in.
       const fresh = onlyLiked ? items.filter(isLiked) : items;
       loaded.push(...fresh);
