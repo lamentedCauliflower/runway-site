@@ -21,6 +21,7 @@ const NEAR = 1600;
  * @property {{ title: string, text: string }} empty What an empty list says.
  * @property {string} end What the end of the list says.
  * @property {{ href: string, text: string }} badLink Where a wrong link goes instead.
+ * @property {(items: import('./catalogue.js').ImageItem[]) => void} [onFirst] Called with the first Images that come, and again when the list starts over.
  */
 
 /**
@@ -38,7 +39,7 @@ function bigWords(title, text) {
  * @param {ListOptions} options
  * @returns {{ node: HTMLElement, line: HTMLElement, dispose: () => void }}
  */
-export function imageList({ load, empty, end, badLink }) {
+export function imageList({ load, empty, end, badLink, onFirst }) {
   /** @param {import('./views.js').View} choice */
   const make = (choice) => (choice === 'one' ? createOneAtATime() : createGrid());
   let shown = currentView();
@@ -126,6 +127,7 @@ export function imageList({ load, empty, end, badLink }) {
     load,
     onPage(items) {
       if (gone) return;
+      if (!loaded.length && items.length) onFirst?.(items);
       loaded.push(...items);
       view.add(items);
     },

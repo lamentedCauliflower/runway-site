@@ -80,23 +80,49 @@ const CATEGORY = /** @type {Record<string, string>} */ ({
 const GENDER = /** @type {Record<string, string>} */ ({ women: 'Women', men: 'Men' });
 
 /**
+ * A Collection's category, gender and city in words, as the line under its
+ * Season: "Ready-to-Wear · Women · Paris".
+ *
+ * @param {{ category?: string, gender?: string, city?: { name: string } | null }} collection
+ */
+export function collectionLine({ category, gender, city }) {
+  return [category && CATEGORY[category], gender && GENDER[gender], city?.name]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/**
  * The line under an Image in One at a time: its category, gender and city, and
  * its kind when it is not a runway Image.
  *
  * @param {ImageItem} image
  */
 export function placeLine(image) {
-  const { category, gender, city } = image.collection;
   const { kind } = image.image_collection;
-  return [
-    category && CATEGORY[category],
-    gender && GENDER[gender],
-    city?.name,
-    kind !== 'runway' && KIND[kind],
-  ]
+  return [collectionLine(image.collection), kind !== 'runway' && KIND[kind]]
     .filter(Boolean)
     .join(' · ');
 }
+
+/**
+ * The name of a kind of Image Collection.
+ *
+ * @param {string} kind
+ */
+export function kindName(kind) {
+  return kind === 'runway' ? 'Runway' : (KIND[kind] ?? kind);
+}
+
+/**
+ * @typedef {object} CollectionDetail
+ * @property {number} id
+ * @property {{ id: number, name: string }} designer
+ * @property {Season} season
+ * @property {string} [category]
+ * @property {string} [gender]
+ * @property {{ name: string } | null} [city]
+ * @property {{ id: number, kind: string }[]} image_collections
+ */
 
 /** @param {unknown} value @returns {value is Rendition} */
 const isRendition = (value) =>
@@ -152,5 +178,41 @@ export function asImagesPage(data) {
     status: 200,
     code: 'internal',
     message: 'the site answered with something that is not a page of Images',
+  });
+}
+
+/**
+ * Checks that what the API sent is a Collection, so nothing else is drawn as one.
+ *
+ * @param {unknown} data
+ * @returns {CollectionDetail}
+ * @throws {ApiError} When it is not.
+ */
+export function asCollection(data) {
+  if (isRecord(data) && typeof data.id === 'number') {
+    const { designer, season, category, gender, city, image_collections: sets } = data;
+    const optionalText = (/** @type {unknown} */ v) => v === undefined || typeof v === 'string';
+    if (
+      isRecord(designer) &&
+      typeof designer.id === 'number' &&
+      typeof designer.name === 'string' &&
+      isRecord(season) &&
+      typeof season.year === 'number' &&
+      typeof season.term === 'string' &&
+      optionalText(category) &&
+      optionalText(gender) &&
+      (city === undefined || city === null || (isRecord(city) && typeof city.name === 'string')) &&
+      Array.isArray(sets) &&
+      sets.every(
+        (set) => isRecord(set) && typeof set.id === 'number' && typeof set.kind === 'string',
+      )
+    ) {
+      return /** @type {CollectionDetail} */ (data);
+    }
+  }
+  throw new ApiError({
+    status: 200,
+    code: 'internal',
+    message: 'the site answered with something that is not a Collection',
   });
 }
